@@ -59,14 +59,15 @@ def _resolve(*candidates):
 
     Cada candidato é uma tupla (objeto_base, 'Caminho.Pontilhado').
     """
+    missing = object()
     for base, path in candidates:
         obj = base
-        try:
-            for part in path.split('.'):
-                obj = getattr(obj, part)
-        except AttributeError:
-            continue
-        return obj
+        for part in path.split('.'):
+            obj = getattr(obj, part, missing)
+            if obj is missing:
+                break
+        if obj is not missing:
+            return obj
     raise AttributeError('Nenhum candidato encontrado: {}'.format(
         ', '.join(p for _, p in candidates)))
 

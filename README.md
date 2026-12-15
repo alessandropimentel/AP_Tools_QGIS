@@ -1,7 +1,7 @@
 # 🧰 AP Toos — Ferramentas Profissionais de Geoprocessamento para QGIS
 
 **Autor:** Alessandro Pimentel — Especialista em Geoprocessamento  
-**Versão:** 1.1.0  
+**Versão:** 1.1.1  
 **Compatibilidade:** QGIS 3.22 até 4.99 (Arquitetura de Compatibilidade Dupla Qt5/PyQt5 e Qt6/PyQt6)  
 **Licença:** GPL v2 ou posterior  
 

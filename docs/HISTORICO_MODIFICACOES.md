@@ -1,5 +1,10 @@
 # 📝 Histórico de Modificações (Changelog) — AP Toos
 
+## Versão 1.1.1 (15/12/2026) — Correções exigidas pela análise de segurança (Bandit)
+- Removidos todos os blocos `try/except/pass` (B110) e `try/except/continue` (B112) de `photo_reader.py` e `compat.py`.
+- Conversões garantidas pelo regex deixaram de ficar dentro de `try`; as demais capturam apenas exceções específicas (`ValueError`, `KeyError`, `QgsCsException`, `OSError`, `ImportError`) e retornam um resultado explícito.
+- Novos auxiliares: `_remove_temp_file`, `_transform_to_wgs84`, `_parse_geocode_result`, `_parse_ocr_gms_groups`, `_mgrs_with_pygeodesy`.
+
 ## Versão 1.1.0 (15/12/2026) — KMZ com simbologia e compatibilidade QGIS 4
 - **Gerador de KMZ reescrito:** a exportação deixou de usar o driver KML do GDAL (que descartava a maior parte da simbologia) e passou a ler o renderizador da camada. Cada classe da legenda vira um `<Style>` KML; símbolos de ponto são renderizados pelo QGIS como ícones PNG dentro do KMZ (`files/`); feições agrupadas em pastas por classe; feições ocultas pela simbologia não são exportadas.
 - **Campo de representação:** novo parâmetro para escolher o campo usado como nome (`<name>`) das feições, com opção de exibi-lo como rótulo no mapa (inclusive em linhas e polígonos). Novas opções para incluir a tabela de atributos e agrupar por classe.

@@ -29,7 +29,8 @@ from qgis.core import (
     QgsProject,
     QgsEditorWidgetSetup,
     QgsProcessingUtils,
-    QgsNetworkAccessManager
+    QgsNetworkAccessManager,
+    QgsCsException
 )
 from qgis.PyQt.QtCore import QCoreApplication, QProcess, QUrl, QEventLoop, QTimer
 from qgis.PyQt.QtNetwork import QNetworkRequest
@@ -44,6 +45,17 @@ from ..compat import (
     create_qgs_field,
     exec_dialog
 )
+
+
+def _remove_temp_file(path):
+    """Remove um arquivo temporário. Retorna False se ele existir e não puder ser removido."""
+    if not path or not os.path.exists(path):
+        return True
+    try:
+        os.unlink(path)
+    except OSError:
+        return False
+    return True
 
 
 def _http_get_json(url_str):
@@ -352,34 +364,38 @@ class PhotoReader(QgsProcessingAlgorithm):
                                  math.cos(d) - math.sin(lat1) * math.sin(lat2))
         return math.degrees(lat2), math.degrees(lon2)
 
-    def mgrs_to_wgs84(self, mgrs_str):
+    @staticmethod
+    def _mgrs_with_pygeodesy(mgrs_str):
+        """Converte MGRS com a biblioteca opcional pygeodesy; (None, None) se indisponível/inválido."""
         try:
             import pygeodesy
-            compact = mgrs_str.replace(' ', '')
-            m = pygeodesy.mgrs.parseMGRS(compact)
-            u = m.toUtm()
-            ll = u.toLatLon()
-            lat = float(str(ll.lat))
-            lon = float(str(ll.lon))
-            if -90 <= lat <= 90 and -180 <= lon <= 180:
-                return lat, lon
-        except Exception:
-            pass
-
+        except ImportError:
+            return None, None
         try:
-            p = re.match(
-                r'(\d{1,2})\s*([C-X])\s*([A-HJ-NP-Z])\s*([A-HJ-NP-V])\s+(\d{5})\s+(\d{5})',
-                mgrs_str.strip(), re.IGNORECASE)
-            if p:
-                zone = int(p.group(1))
-                band = p.group(2).upper()
-                e_offset = int(p.group(5))
-                n_offset = int(p.group(6))
-                easting = e_offset + 100000
-                northing = n_offset + (9000000 if band <= 'M' else 0)
-                return self.utm_to_wgs84(zone, band, easting, northing)
-        except Exception:
-            pass
+            ll = pygeodesy.mgrs.parseMGRS(mgrs_str.replace(' ', '')).toUtm().toLatLon()
+            lat = float(ll.lat)
+            lon = float(ll.lon)
+        except (ValueError, TypeError, AttributeError):
+            return None, None
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon
+        return None, None
+
+    def mgrs_to_wgs84(self, mgrs_str):
+        lat, lon = self._mgrs_with_pygeodesy(mgrs_str)
+        if lat is not None:
+            return lat, lon
+
+        # Aproximação sem pygeodesy (o regex garante que os grupos são numéricos)
+        p = re.match(
+            r'(\d{1,2})\s*([C-X])\s*([A-HJ-NP-Z])\s*([A-HJ-NP-V])\s+(\d{5})\s+(\d{5})',
+            mgrs_str.strip(), re.IGNORECASE)
+        if p:
+            zone = int(p.group(1))
+            band = p.group(2).upper()
+            easting = int(p.group(5)) + 100000
+            northing = int(p.group(6)) + (9000000 if band <= 'M' else 0)
+            return self.utm_to_wgs84(zone, band, easting, northing)
         return None, None
 
     def write_gps_to_image_exif(self, image_path, lat, lon, altitude=None):
@@ -530,22 +546,15 @@ class PhotoReader(QgsProcessingAlgorithm):
                 stdout = bytes(process.readAllStandardOutput()).decode('utf-8', errors='replace')
                 stderr = bytes(process.readAllStandardError()).decode('utf-8', errors='replace')
             finally:
-                if temp_jpeg_path and os.path.exists(temp_jpeg_path):
-                    try:
-                        os.unlink(temp_jpeg_path)
-                    except OSError:
-                        pass
+                if not _remove_temp_file(temp_jpeg_path):
+                    feedback.pushInfo(f"  Aviso: não foi possível remover o temporário {temp_jpeg_path}")
 
             if exit_code == 0:
                 return stdout.strip(), ""
             else:
                 return "", stderr.strip()
         except Exception as e:
-            if temp_jpeg_path and os.path.exists(temp_jpeg_path):
-                try:
-                    os.unlink(temp_jpeg_path)
-                except Exception:
-                    pass
+            _remove_temp_file(temp_jpeg_path)
             return "", str(e)
 
     def parse_datetime_from_text(self, text):
@@ -562,6 +571,72 @@ class PhotoReader(QgsProcessingAlgorithm):
         m3 = re.search(r'(\d{2}:\d{2}:\d{2})', text)
         if m3:
             return m3.group(1)
+        return None
+
+    @staticmethod
+    def _transform_to_wgs84(epsg, x, y):
+        """Transforma (x, y) de EPSG:<epsg> para WGS 84. Retorna (lat, lon) ou (None, None)."""
+        src = QgsCoordinateReferenceSystem(f"EPSG:{epsg}")
+        dst = QgsCoordinateReferenceSystem("EPSG:4326")
+        if not src.isValid():
+            return None, None
+        tr = QgsCoordinateTransform(src, dst, QgsProject.instance())
+        try:
+            pt = tr.transform(QgsPointXY(x, y))
+        except QgsCsException:
+            return None, None
+        return pt.y(), pt.x()
+
+    @staticmethod
+    def _parse_geocode_result(data, default_name):
+        """Valida a resposta JSON do Nominatim. Retorna (lat, lon, nome) ou None."""
+        if not (isinstance(data, list) and data and isinstance(data[0], dict)):
+            return None
+        try:
+            lat = float(data[0]['lat'])
+            lon = float(data[0]['lon'])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon, str(data[0].get('display_name', default_name))
+        return None
+
+    @staticmethod
+    def _parse_ocr_gms_groups(lat_groups, lon_groups):
+        """Interpreta GMS lido com erros típicos de OCR. Retorna (lat, lon) ou None."""
+        lat_deg_str, lat_min_str, lat_sec_str, lat_card = lat_groups
+        lon_deg_str, lon_min_str, lon_sec_str, _, lon_card = lon_groups
+
+        lat_deg_str = lat_deg_str.upper()
+        for c in ['F', 'L', 'I', '[']:
+            lat_deg_str = lat_deg_str.replace(c, '1')
+        ocr_minutes = {'2!': '32', '3!': '33'}
+        lat_min_str = ocr_minutes.get(lat_min_str, lat_min_str)
+
+        try:
+            lat_deg = float(lat_deg_str)
+            lat_min = float(lat_min_str)
+            lat_sec = float(lat_sec_str)
+            lon_deg = float(lon_deg_str)
+            lon_min = float(lon_min_str)
+            lon_sec = float(lon_sec_str)
+        except ValueError:
+            return None  # leitura OCR inconsistente (ex.: "5!" como minutos)
+
+        if len(lat_sec_str) == 1 and lat_card.lower() == 'g':
+            lat_sec = lat_sec * 10
+        if not (lat_min < 60 and lat_sec < 60 and lon_min < 60 and lon_sec < 60):
+            return None
+
+        lat = lat_deg + lat_min / 60.0 + lat_sec / 3600.0
+        if lat_card.upper() in ('S', 'G'):
+            lat = -lat
+        lon = lon_deg + lon_min / 60.0 + lon_sec / 3600.0
+        if lon_card.strip().upper() != 'E':
+            lon = -lon  # sem cardinal ou W/O: oeste (padrão no Brasil)
+
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return lat, lon
         return None
 
     def parse_coordinates_from_text(self, text, origin_lat=None, origin_lon=None):
@@ -589,13 +664,11 @@ class PhotoReader(QgsProcessingAlgorithm):
         )
         m = re.search(gd_pattern, clean)
         if m:
-            try:
-                lat = float(m.group(1).replace(',', '.'))
-                lon = float(m.group(2).replace(',', '.'))
-                if -90 <= lat <= 90 and -180 <= lon <= 180:
-                    return lat, lon, 'GD'
-            except Exception:
-                pass
+            # o regex garante formato numérico, a conversão não falha
+            lat = float(m.group(1).replace(',', '.'))
+            lon = float(m.group(2).replace(',', '.'))
+            if -90 <= lat <= 90 and -180 <= lon <= 180:
+                return lat, lon, 'GD'
 
         # 1. GMS com erros OCR
         lat_pattern = (
@@ -618,48 +691,9 @@ class PhotoReader(QgsProcessingAlgorithm):
         m_lat = re.search(lat_pattern, clean, re.IGNORECASE)
         m_lon = re.search(lon_pattern, clean, re.IGNORECASE)
         if m_lat and m_lon:
-            try:
-                lat_deg_str, lat_min_str, lat_sec_str, lat_card = m_lat.groups()
-                lon_deg_str, lon_min_str, lon_sec_str, _, lon_card = m_lon.groups()
-                
-                lat_deg_str = lat_deg_str.upper()
-                for c in ['F', 'L', 'I', '[']:
-                    lat_deg_str = lat_deg_str.replace(c, '1')
-                lat_deg = float(lat_deg_str)
-                
-                if lat_min_str == '2!':
-                    lat_min = 32.0
-                elif lat_min_str == '3!':
-                    lat_min = 33.0
-                else:
-                    lat_min = float(lat_min_str)
-                    
-                lat_sec = float(lat_sec_str)
-                if len(lat_sec_str) == 1 and lat_card.lower() == 'g':
-                    lat_sec = lat_sec * 10
-                    
-                lon_deg = float(lon_deg_str)
-                lon_min = float(lon_min_str)
-                lon_sec = float(lon_sec_str)
-                
-                if lat_min < 60 and lat_sec < 60 and lon_min < 60 and lon_sec < 60:
-                    lat = lat_deg + lat_min / 60.0 + lat_sec / 3600.0
-                    if lat_card.upper() in ('S', 'G'):
-                        lat = -lat
-                        
-                    lon = lon_deg + lon_min / 60.0 + lon_sec / 3600.0
-                    is_west = True
-                    cleaned_lon_card = lon_card.strip().upper()
-                    if cleaned_lon_card:
-                        if cleaned_lon_card in ('E',):
-                            is_west = False
-                    if is_west:
-                        lon = -lon
-                        
-                    if -90 <= lat <= 90 and -180 <= lon <= 180:
-                        return lat, lon, 'GMS'
-            except Exception:
-                pass
+            ocr_result = self._parse_ocr_gms_groups(m_lat.groups(), m_lon.groups())
+            if ocr_result is not None:
+                return ocr_result[0], ocr_result[1], 'GMS'
 
         # 2. GMS — Graus Minutos Segundos (com ° ' ")
         gms_lat = r"(\d{1,2})[°º]\s*(\d{1,2})['\u2019]\s*(\d{1,2}(?:[.,]\d+)?)[\"'']?\s*([NSns])"
@@ -734,17 +768,10 @@ class PhotoReader(QgsProcessingAlgorithm):
             zone_letter = mups.group(1).upper()
             e = float(mups.group(2))
             n = float(mups.group(3))
-            try:
-                epsg_ups = 32761 if zone_letter in ('A', 'B') else 32661
-                src = QgsCoordinateReferenceSystem(f"EPSG:{epsg_ups}")
-                dst = QgsCoordinateReferenceSystem("EPSG:4326")
-                tr = QgsCoordinateTransform(src, dst, QgsProject.instance())
-                pt = tr.transform(QgsPointXY(e, n))
-                lat, lon = pt.y(), pt.x()
-                if -90 <= lat <= 90 and -180 <= lon <= 180:
-                    return lat, lon, 'UPS'
-            except Exception:
-                pass
+            epsg_ups = 32761 if zone_letter in ('A', 'B') else 32661
+            lat, lon = self._transform_to_wgs84(epsg_ups, e, n)
+            if lat is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
+                return lat, lon, 'UPS'
 
         # 8. GNSS — Lat/Lon/Altitude
         gnss_pattern = (
@@ -840,13 +867,11 @@ class PhotoReader(QgsProcessingAlgorithm):
                        f"?q={urllib.parse.quote(q)}&format=json&limit=1")
             try:
                 data = _http_get_json(url_str)
-                if isinstance(data, list) and data and isinstance(data[0], dict):
-                    lat = float(data[0]['lat'])
-                    lon = float(data[0]['lon'])
-                    if -90 <= lat <= 90 and -180 <= lon <= 180:
-                        return lat, lon, str(data[0].get('display_name', q))
-            except (RuntimeError, ValueError, KeyError, TypeError):
-                continue
+            except (RuntimeError, ValueError):
+                data = None  # falha de rede/JSON: tenta a próxima consulta
+            result = self._parse_geocode_result(data, q)
+            if result is not None:
+                return result
 
         return None, None, None
 
@@ -892,11 +917,8 @@ class PhotoReader(QgsProcessingAlgorithm):
             # 1. Tentar ler EXIF Nativo
             try:
                 with Image.open(image_path) as img:
-                    exif_raw = None
-                    try:
-                        exif_raw = img._getexif()
-                    except AttributeError:
-                        pass
+                    get_exif = getattr(img, '_getexif', None)  # ausente em PNG/TIFF
+                    exif_raw = get_exif() if callable(get_exif) else None
 
                     if exif_raw:
                         gps_info = None

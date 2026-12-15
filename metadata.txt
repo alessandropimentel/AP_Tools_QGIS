@@ -4,7 +4,7 @@ qgisMinimumVersion=3.22
 qgisMaximumVersion=4.99
 supportsQt6=True
 description=Geoprocessing Tools: Coordinate Generator, KMZ Generator with symbology, Area Calculator, Layer Merger, Reproject Layer, Photo Reader with OCR.
-version=1.1.0
+version=1.1.1
 author=Alessandro Pimentel
 email=alessandropimentel19@gmail.com
 about=Plugin AP Toos com ferramentas de Geoprocessamento (Gerador de Coordenadas, Gerador de KMZ com preservação da simbologia, Criar Ponto, Criar Camada, Calculadora de Área, Juntar Camadas, Reprojetar, Leitor de Fotos com OCR). Compatível com QGIS 3 (Qt5) e QGIS 4 (Qt6).
@@ -19,6 +19,8 @@ hasProcessingProvider=yes
 experimental=False
 deprecated=False
 changelog=
+    1.1.1
+    - Segurança (Bandit B110/B112): removidos todos os blocos try/except/pass e try/except/continue; exceções agora são específicas e tratadas explicitamente.
     1.1.0
     - Gerador de KMZ: exporta preservando a simbologia original (símbolo único, categorizado, graduado, por regras), com ícones de pontos renderizados pelo QGIS, pastas por classe da legenda e campo de representação para o nome das feições.
     - Adicionado módulo compat.py (ausente) para compatibilidade QGIS 3 / QGIS 4 (Qt5 / Qt6).
