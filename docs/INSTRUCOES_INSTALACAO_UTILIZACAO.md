@@ -16,4 +16,4 @@ Basta reiniciar o QGIS para utilizar a versão **1.0.6**.
 ### Método 2: Instalação a partir do Pacote ZIP
 Para gerar o ZIP de distribuição ou envio ao portal do QGIS:
 1. Dê um duplo clique no arquivo [`gerar_zip.bat`](file:///E:/PLUGIN/AP_Toos/gerar_zip.bat) localizado em `E:\PLUGIN\AP_Toos\gerar_zip.bat`.
-2. O arquivo `AP_Toos.zip` será criado automaticamente em `E:\PLUGIN\AP_Toos.zip` e copiado para a sua pasta **Downloads**.
+2. O arquivo `AP_Toos_v<versão>.zip` (por exemplo, `AP_Toos_v1.1.1.zip`, com a versão lida do `metadata.txt`) será criado na pasta acima da pasta do plugin.

@@ -5,13 +5,14 @@ Empacotamento limpo do plugin AP Toos em ZIP pronto para instalação no QGIS
 envio ao repositório oficial (plugins.qgis.org).
 
 Uso:  python gerar_zip.py
-Saída: ../AP_Toos.zip  (pasta raiz interna: AP_Toos/)
+Saída: ../AP_Toos_v<versão>.zip  (versão lida do metadata.txt; pasta raiz interna: AP_Toos/)
 
 © Alessandro Pimentel 2026, Especialista em Geoprocessamento
 """
 
 import configparser
 import os
+import re
 import sys
 import zipfile
 
@@ -19,7 +20,6 @@ PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 # Nome fixo da pasta do plugin dentro do ZIP (independe do nome do clone git)
 PLUGIN_NAME = 'AP_Toos'
 PARENT_DIR = os.path.dirname(PLUGIN_DIR)
-ZIP_PATH = os.path.join(PARENT_DIR, PLUGIN_NAME + '.zip')
 
 EXCLUDED_DIRS = {'__pycache__', '.git', '.github', '.agents', '.gemini', '.vscode',
                  '.idea', 'tests', 'scratch'}
@@ -47,10 +47,13 @@ def build():
     for name in REQUIRED:
         if not os.path.isfile(os.path.join(PLUGIN_DIR, name)):
             raise SystemExit("Arquivo obrigatório ausente: " + name)
-    version = check_metadata()
+    version = check_metadata().strip()
+    if not re.fullmatch(r'[0-9A-Za-z._-]+', version):
+        raise SystemExit("metadata.txt: versão inválida para nome de arquivo: " + version)
+    zip_path = os.path.join(PARENT_DIR, '{}_v{}.zip'.format(PLUGIN_NAME, version))
 
     written = []
-    with zipfile.ZipFile(ZIP_PATH, 'w', zipfile.ZIP_DEFLATED) as zipf:
+    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipf:
         for root, dirs, files in os.walk(PLUGIN_DIR):
             dirs[:] = sorted(d for d in dirs if d not in EXCLUDED_DIRS and not d.startswith('.'))
             for f in sorted(files):
@@ -63,7 +66,7 @@ def build():
                 zipf.write(abs_file, rel)
                 written.append(rel)
 
-    with zipfile.ZipFile(ZIP_PATH) as zipf:
+    with zipfile.ZipFile(zip_path) as zipf:
         bad = zipf.testzip()
         if bad:
             raise SystemExit("ZIP corrompido: " + bad)
@@ -71,7 +74,7 @@ def build():
     print("Plugin {} v{} empacotado ({} arquivos):".format(PLUGIN_NAME, version, len(written)))
     for rel in written:
         print("  " + rel)
-    print("ZIP gerado em: " + ZIP_PATH)
+    print("ZIP gerado em: " + zip_path)
 
 
 if __name__ == '__main__':
