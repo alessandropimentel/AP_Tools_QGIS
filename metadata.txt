@@ -1,0 +1,27 @@
+[general]
+name=AP Toos
+qgisMinimumVersion=3.22
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Geoprocessing Tools: Coordinate Generator, KMZ Generator with symbology, Area Calculator, Layer Merger, Reproject Layer, Photo Reader with OCR.
+version=1.1.0
+author=Alessandro Pimentel
+email=alessandro.pimentel@example.com
+about=Plugin AP Toos com ferramentas de Geoprocessamento (Gerador de Coordenadas, Gerador de KMZ com preservação da simbologia, Criar Ponto, Criar Camada, Calculadora de Área, Juntar Camadas, Reprojetar, Leitor de Fotos com OCR). Compatível com QGIS 3 (Qt5) e QGIS 4 (Qt6).
+tracker=https://github.com/alessandropimentel/AP_Tools_QGIS/issues
+repository=https://github.com/alessandropimentel/AP_Tools_QGIS
+homepage=https://github.com/alessandropimentel/AP_Tools_QGIS
+license=GPL version 2 or newer
+category=Vector
+tags=coordinates,kmz,kml,symbology,google earth,area,merge,reproject,ocr
+icon=icon.png
+hasProcessingProvider=yes
+experimental=False
+deprecated=False
+changelog=
+    1.1.0
+    - Gerador de KMZ: exporta preservando a simbologia original (símbolo único, categorizado, graduado, por regras), com ícones de pontos renderizados pelo QGIS, pastas por classe da legenda e campo de representação para o nome das feições.
+    - Adicionado módulo compat.py (ausente) para compatibilidade QGIS 3 / QGIS 4 (Qt5 / Qt6).
+    - Segurança: removida instalação automática de pacotes via pip; OCR sem ExecutionPolicy Bypass; timeouts de rede e de processo; removidas coordenadas fixas de teste no Leitor de Fotos.
+    - Gerador de Coordenadas e Criar Camada: campos LONG_UTM/LAT_UTM renomeados para ESTE_E/NORTE_N.
+    - Corrigido método tr() ausente que causava erro nas mensagens dos algoritmos.
