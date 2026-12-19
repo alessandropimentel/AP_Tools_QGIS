@@ -17,6 +17,7 @@ from qgis.core import (
     QgsVectorFileWriter,
     NULL,
 )
+import qgis.core as _qgis_core
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QT_VERSION_STR, QMetaType
 
@@ -109,6 +110,18 @@ SOURCE_TYPE_VECTOR_POLYGON = _resolve(
     (Qgis, 'ProcessingSourceType.VectorPolygon'),
     (QgsProcessing, 'TypeVectorPolygon'),
 )
+SOURCE_TYPE_VECTOR_LINE = _resolve(
+    (Qgis, 'ProcessingSourceType.VectorLine'),
+    (QgsProcessing, 'TypeVectorLine'),
+)
+NUMBER_DOUBLE = _resolve(
+    (Qgis, 'ProcessingNumberParameterType.Double'),
+    (_qgis_core, 'QgsProcessingParameterNumber.Double'),
+)
+NUMBER_INTEGER = _resolve(
+    (Qgis, 'ProcessingNumberParameterType.Integer'),
+    (_qgis_core, 'QgsProcessingParameterNumber.Integer'),
+)
 FILE_BEHAVIOR_FILE = _resolve(
     (Qgis, 'ProcessingFileParameterBehavior.File'),
     (QgsProcessingParameterFile, 'File'),
@@ -124,6 +137,22 @@ FILE_BEHAVIOR_FOLDER = _resolve(
 WKB_POINT = _resolve(
     (Qgis, 'WkbType.Point'),
     (QgsWkbTypes, 'Point'),
+)
+WKB_LINESTRING = _resolve(
+    (Qgis, 'WkbType.LineString'),
+    (QgsWkbTypes, 'LineString'),
+)
+WKB_MULTIPOLYGON = _resolve(
+    (Qgis, 'WkbType.MultiPolygon'),
+    (QgsWkbTypes, 'MultiPolygon'),
+)
+GEOM_TYPE_POLYGON = _resolve(
+    (Qgis, 'GeometryType.Polygon'),
+    (QgsWkbTypes, 'PolygonGeometry'),
+)
+DISTANCE_METERS = _resolve(
+    (Qgis, 'DistanceUnit.Meters'),
+    (_qgis_core, 'QgsUnitTypes.DistanceMeters'),
 )
 SINK_FAST_INSERT = _resolve(
     (QgsFeatureSink, 'Flag.FastInsert'),

@@ -17,6 +17,7 @@ from AP_Toos.tests.test_compat import TestCompatModule
 from AP_Toos.tests.test_coordinate_calculations import TestCoordinateCalculations
 from AP_Toos.tests.test_algorithms_structure import TestAlgorithmsStructure
 from AP_Toos.tests.test_kmz_generator import TestKMZGenerator
+from AP_Toos.tests.test_polygon_divider import TestPolygonDivider
 
 
 def run_all_tests():
@@ -28,6 +29,7 @@ def run_all_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestCoordinateCalculations))
     suite.addTests(loader.loadTestsFromTestCase(TestAlgorithmsStructure))
     suite.addTests(loader.loadTestsFromTestCase(TestKMZGenerator))
+    suite.addTests(loader.loadTestsFromTestCase(TestPolygonDivider))
 
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

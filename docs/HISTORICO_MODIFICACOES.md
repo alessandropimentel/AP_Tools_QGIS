@@ -1,5 +1,18 @@
 # 📝 Histórico de Modificações (Changelog) — AP Toos
 
+## Versão 1.2.0 (19/12/2026) — Nova ferramenta Dividir Polígono
+- **Dividir Polígono** (grupo Vetores, `algorithms/polygon_divider.py`), com seis métodos:
+  - **Quadrículas de dimensões iguais:** tamanho definido (largura x altura, m) ou automático (grade ajustada à extensão da feição a partir do número de quadrículas); opção de descartar quadrículas parciais da borda; rotação pelo azimute personalizado.
+  - **Áreas iguais:** área por parte (ha) ou número de partes, por bisseção numérica (precisão de ~1e-9 da área); sobra como parte própria ou distribuída; formato em blocos compactos (zigue-zague) ou faixas.
+  - **Faixas paralelas:** horizontais, verticais ou por azimute; por largura (m) ou número de faixas.
+  - **Voronoi:** pontos geradores de uma camada ou aleatórios com semente repetível; iterações de Lloyd para setores mais regulares.
+  - **Porcentagem:** lista separada por `;` (aceita vírgula decimal); soma < 100% gera uma parte com a sobra.
+  - **Irregular:** linhas de corte (com prolongamento opcional) e zonas com campo de critério (campo ZONA na saída); pedaços menores que a área mínima são unidos ao vizinho com maior fronteira comum.
+  - **Direção (visualização):** saída opcional com uma seta por feição, estilizada automaticamente, mostrando o azimute usado.
+- Cálculos em metros: SRC da camada quando projetado em metros; senão, projeção Azimutal Equivalente de Lambert centrada na camada (áreas preservadas). Resultado no SRC original.
+- `compat.py`: novos enums SOURCE_TYPE_VECTOR_LINE, NUMBER_DOUBLE/INTEGER, WKB_LINESTRING, WKB_MULTIPOLYGON, GEOM_TYPE_POLYGON, DISTANCE_METERS.
+- `gerar_zip.py`: o ZIP passa a ser gerado como `AP_Toos_v<versão>.zip`.
+- Testes: `tests/test_polygon_divider.py` (9 casos, cobrindo os seis métodos e camada geográfica).
 ## Versão 1.1.1 (15/12/2026) — Correções exigidas pela análise de segurança (Bandit)
 - Removidos todos os blocos `try/except/pass` (B110) e `try/except/continue` (B112) de `photo_reader.py` e `compat.py`.
 - Conversões garantidas pelo regex deixaram de ficar dentro de `try`; as demais capturam apenas exceções específicas (`ValueError`, `KeyError`, `QgsCsException`, `OSError`, `ImportError`) e retornam um resultado explícito.

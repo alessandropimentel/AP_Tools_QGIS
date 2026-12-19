@@ -3,22 +3,24 @@ name=AP Toos
 qgisMinimumVersion=3.22
 qgisMaximumVersion=4.99
 supportsQt6=True
-description=Geoprocessing Tools: Coordinate Generator, KMZ Generator with symbology, Area Calculator, Layer Merger, Reproject Layer, Photo Reader with OCR.
-version=1.1.1
+description=Geoprocessing Tools: Coordinate Generator, KMZ Generator with symbology, Area Calculator, Layer Merger, Reproject Layer, Photo Reader with OCR, Polygon Divider (grid, equal areas, strips, Voronoi, percentage, irregular).
+version=1.2.0
 author=Alessandro Pimentel
 email=alessandropimentel19@gmail.com
-about=Plugin AP Toos com ferramentas de Geoprocessamento (Gerador de Coordenadas, Gerador de KMZ com preservação da simbologia, Criar Ponto, Criar Camada, Calculadora de Área, Juntar Camadas, Reprojetar, Leitor de Fotos com OCR). Compatível com QGIS 3 (Qt5) e QGIS 4 (Qt6).
+about=Plugin AP Toos com ferramentas de Geoprocessamento (Gerador de Coordenadas, Gerador de KMZ com preservação da simbologia, Criar Ponto, Criar Camada, Calculadora de Área, Juntar Camadas, Reprojetar, Leitor de Fotos com OCR, Dividir Polígono). Compatível com QGIS 3 (Qt5) e QGIS 4 (Qt6).
 tracker=https://github.com/alessandropimentel/AP_Tools_QGIS/issues
 repository=https://github.com/alessandropimentel/AP_Tools_QGIS
 homepage=https://github.com/alessandropimentel/AP_Tools_QGIS
 license=GPL version 2 or newer
 category=Vector
-tags=coordinates,kmz,kml,symbology,google earth,area,merge,reproject,ocr
+tags=coordinates,kmz,kml,symbology,google earth,area,merge,reproject,ocr,split,divide,polygon,grid,voronoi
 icon=icon.png
 hasProcessingProvider=yes
 experimental=False
 deprecated=False
 changelog=
+    1.2.0
+    - Nova ferramenta Dividir Polígono (Vetores): quadrículas de dimensões iguais (tamanho definido ou automático), áreas iguais (ha por parte ou número de partes), faixas paralelas (horizontal, vertical ou azimute, com seta de direção para visualização), Voronoi (pontos informados ou aleatórios, com regularização), porcentagem e divisão irregular (linhas de corte e zonas com critério).
     1.1.1
     - Segurança (Bandit B110/B112): removidos todos os blocos try/except/pass e try/except/continue; exceções agora são específicas e tratadas explicitamente.
     1.1.0
