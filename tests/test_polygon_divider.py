@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Testes da ferramenta Dividir Polígono (6 métodos)
+Testes das ferramentas Dividir Polígono (uma por método)
 © Alessandro Pimentel 2026, Especialista em Geoprocessamento
 
 Requer QgsApplication inicializada e o framework Processing carregado.
@@ -18,7 +18,16 @@ from qgis.core import (
     QgsVectorLayer,
 )
 
-from AP_Toos.algorithms.polygon_divider import PolygonDivider, parse_percentages
+from AP_Toos.algorithms.polygon_divider import (
+    DIVIDER_ALGORITHMS,
+    PolygonDividerEqualArea,
+    PolygonDividerGrid,
+    PolygonDividerIrregular,
+    PolygonDividerPercent,
+    PolygonDividerStrips,
+    PolygonDividerVoronoi,
+    parse_percentages,
+)
 
 SQUARE = 'POLYGON((500000 7000000, 501000 7000000, 501000 7001000, 500000 7001000, 500000 7000000))'
 # "L" com 75 ha (1000x1000 menos o quadrante 500x500 do canto NE)
@@ -39,8 +48,8 @@ def _layer(wkt, geom_type='Polygon', crs='EPSG:31983', fields='field=nome:string
     return layer
 
 
-def _run(layer, **params):
-    alg = PolygonDivider()
+def _run(alg_class, layer, **params):
+    alg = alg_class()
     alg.initAlgorithm()
     full = {'INPUT': layer.id(), 'OUTPUT': 'memory:'}
     full.update(params)
@@ -62,25 +71,45 @@ def _areas(feats):
 
 class TestPolygonDivider(unittest.TestCase):
 
+    def test_one_tool_per_method(self):
+        """Seis ferramentas, cada uma só com os parâmetros do seu método."""
+        names = set()
+        for cls in DIVIDER_ALGORITHMS:
+            alg = cls()
+            alg.initAlgorithm()
+            names.add(alg.name())
+            params = [p.name() for p in alg.parameterDefinitions()]
+            self.assertEqual(params[0], 'INPUT')
+            self.assertNotIn('METHOD', params)
+            self.assertTrue(alg.displayName().startswith('Dividir Polígono - '))
+        self.assertEqual(len(names), 6)
+        grid = PolygonDividerGrid()
+        grid.initAlgorithm()
+        grid_params = [p.name() for p in grid.parameterDefinitions()]
+        for foreign in ('PERCENTAGES', 'SEED_POINTS', 'CUT_LINES', 'STRIP_WIDTH', 'PART_AREA_HA'):
+            self.assertNotIn(foreign, grid_params)
+
     def test_grid_fixed_size(self):
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=0, GRID_MODE=0, CELL_WIDTH=250, CELL_HEIGHT=250)
+        _out, feats, _ = _run(PolygonDividerGrid, _layer(SQUARE), GRID_MODE=0, CELL_WIDTH=250, CELL_HEIGHT=250)
         self.assertEqual(len(feats), 16)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 6.25, places=3)
+        self.assertEqual(feats[0]['METODO'], 'QUADRICULAS')
 
     def test_grid_auto_and_partial(self):
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=0, GRID_MODE=1, NUM_PARTS=6)
+        _out, feats, _ = _run(PolygonDividerGrid, _layer(SQUARE), GRID_MODE=1, NUM_PARTS=6)
         self.assertEqual(len(feats), 6)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 100.0 / 6, places=3)
         # 300 m não divide 1000 m: bordas parciais descartadas quando pedido
-        _out, partial, _ = _run(_layer(SQUARE), METHOD=0, CELL_WIDTH=300, CELL_HEIGHT=300)
-        _out, whole, _ = _run(_layer(SQUARE), METHOD=0, CELL_WIDTH=300, CELL_HEIGHT=300, KEEP_PARTIAL=False)
+        _out, partial, _ = _run(PolygonDividerGrid, _layer(SQUARE), CELL_WIDTH=300, CELL_HEIGHT=300)
+        _out, whole, _ = _run(PolygonDividerGrid, _layer(SQUARE), CELL_WIDTH=300, CELL_HEIGHT=300,
+                              KEEP_PARTIAL=False)
         self.assertEqual(len(partial), 16)
         self.assertEqual(len(whole), 9)
 
     def test_equal_area_with_remainder(self):
-        _out, feats, _ = _run(_layer(L_SHAPE), METHOD=1, AREA_MODE=0, PART_AREA_HA=10, REMAINDER=0)
+        _out, feats, _ = _run(PolygonDividerEqualArea, _layer(L_SHAPE), AREA_MODE=0, PART_AREA_HA=10, REMAINDER=0)
         areas = _areas(feats)
         self.assertEqual(len(areas), 8)
         for a in areas[:-1]:
@@ -89,23 +118,23 @@ class TestPolygonDivider(unittest.TestCase):
         self.assertAlmostEqual(sum(areas), 75.0, places=3)
 
     def test_equal_area_distribute_and_strips(self):
-        _out, feats, _ = _run(_layer(L_SHAPE), METHOD=1, PART_AREA_HA=10, REMAINDER=1)
+        _out, feats, _ = _run(PolygonDividerEqualArea, _layer(L_SHAPE), PART_AREA_HA=10, REMAINDER=1)
         self.assertEqual(len(feats), 7)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 75.0 / 7, places=3)
-        _out, feats, _ = _run(_layer(L_SHAPE), METHOD=1, AREA_MODE=1, NUM_PARTS=5, SHAPE=1,
+        _out, feats, _ = _run(PolygonDividerEqualArea, _layer(L_SHAPE), AREA_MODE=1, NUM_PARTS=5, SHAPE=1,
                               DIRECTION=2, AZIMUTH=30)
         self.assertEqual(len(feats), 5)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 15.0, places=3)
 
     def test_parallel_strips(self):
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=2, DIRECTION=0, STRIP_MODE=0, STRIP_WIDTH=100)
+        _out, feats, _ = _run(PolygonDividerStrips, _layer(SQUARE), DIRECTION=0, STRIP_MODE=0, STRIP_WIDTH=100)
         self.assertEqual(len(feats), 10)
         # horizontal: numeradas de Norte para Sul
         self.assertGreater(feats[0].geometry().centroid().asPoint().y(),
                            feats[-1].geometry().centroid().asPoint().y())
-        _out, feats, direction = _run(_layer(SQUARE), METHOD=2, DIRECTION=2, AZIMUTH=45,
+        _out, feats, direction = _run(PolygonDividerStrips, _layer(SQUARE), DIRECTION=2, AZIMUTH=45,
                                       STRIP_MODE=1, NUM_PARTS=5, DIRECTION_OUTPUT='memory:')
         self.assertEqual(len(feats), 5)
         self.assertAlmostEqual(sum(_areas(feats)), 100.0, places=3)
@@ -116,22 +145,22 @@ class TestPolygonDivider(unittest.TestCase):
         self.assertAlmostEqual(az, 45.0, places=3)
 
     def test_voronoi_random_and_points(self):
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=3, NUM_PARTS=8, RANDOM_SEED=3, LLOYD_ITER=5)
+        _out, feats, _ = _run(PolygonDividerVoronoi, _layer(SQUARE), NUM_PARTS=8, RANDOM_SEED=3, LLOYD_ITER=5)
         self.assertEqual(len(feats), 8)
         self.assertAlmostEqual(sum(_areas(feats)), 100.0, places=3)
-        _out, again, _ = _run(_layer(SQUARE), METHOD=3, NUM_PARTS=8, RANDOM_SEED=3, LLOYD_ITER=5)
+        _out, again, _ = _run(PolygonDividerVoronoi, _layer(SQUARE), NUM_PARTS=8, RANDOM_SEED=3, LLOYD_ITER=5)
         self.assertEqual(_areas(feats), _areas(again))  # repetível com a mesma semente
         pts = _layer(['POINT(500250 7000500)', 'POINT(500750 7000500)', 'POINT(600000 7000500)'],
                      geom_type='Point')
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=3, SEED_POINTS=pts.id(), LLOYD_ITER=0)
+        _out, feats, _ = _run(PolygonDividerVoronoi, _layer(SQUARE), SEED_POINTS=pts.id(), LLOYD_ITER=0)
         self.assertEqual(len(feats), 2)  # ponto fora do polígono ignorado
         for a in _areas(feats):
             self.assertAlmostEqual(a, 50.0, places=3)
 
     def test_percentages(self):
-        _out, feats, _ = _run(_layer(L_SHAPE), METHOD=4, PERCENTAGES='50; 30', SHAPE=1)
+        _out, feats, _ = _run(PolygonDividerPercent, _layer(L_SHAPE), PERCENTAGES='50; 30', SHAPE=1)
         self.assertEqual([round(f['PERC'], 2) for f in feats], [50.0, 30.0, 20.0])
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=4, PERCENTAGES='25;25;25;25', SHAPE=0)
+        _out, feats, _ = _run(PolygonDividerPercent, _layer(SQUARE), PERCENTAGES='25;25;25;25', SHAPE=0)
         self.assertEqual([round(f['PERC'], 2) for f in feats], [25.0] * 4)
         self.assertEqual(parse_percentages('33,5; 66,5%'), [33.5, 66.5])
         for bad in ('', 'abc', '10; -5'):
@@ -140,29 +169,29 @@ class TestPolygonDivider(unittest.TestCase):
 
     def test_irregular_lines_zones_min_area(self):
         river = _layer(['LINESTRING(500300 6999900, 500700 7001100)'], geom_type='LineString')
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=5, CUT_LINES=river.id())
+        _out, feats, _ = _run(PolygonDividerIrregular, _layer(SQUARE), CUT_LINES=river.id())
         self.assertEqual(len(feats), 2)
         self.assertAlmostEqual(sum(_areas(feats)), 100.0, places=3)
         # linha curta não atravessa; prolongada em 200 m passa a dividir
         short = _layer(['LINESTRING(500500 7000100, 500500 7000900)'], geom_type='LineString')
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=5, CUT_LINES=short.id())
+        _out, feats, _ = _run(PolygonDividerIrregular, _layer(SQUARE), CUT_LINES=short.id())
         self.assertEqual(len(feats), 1)
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=5, CUT_LINES=short.id(), LINE_EXTEND=200)
+        _out, feats, _ = _run(PolygonDividerIrregular, _layer(SQUARE), CUT_LINES=short.id(), LINE_EXTEND=200)
         self.assertEqual(len(feats), 2)
         zones = _layer(['POLYGON((500000 7000000, 500200 7000000, 500200 7001000, 500000 7001000, 500000 7000000))',
                         'POLYGON((500990 7000000, 501000 7000000, 501000 7001000, 500990 7001000, 500990 7000000))'],
                        fields='field=uso:string')
-        out, feats, _ = _run(_layer(SQUARE), METHOD=5, ZONES=zones.id(), ZONE_FIELD='uso')
+        out, feats, _ = _run(PolygonDividerIrregular, _layer(SQUARE), ZONES=zones.id(), ZONE_FIELD='uso')
         self.assertIn('ZONA', out.fields().names())
         self.assertEqual(len(feats), 3)
         self.assertEqual(sorted(str(f['ZONA']) for f in feats).count('NULL'), 1)
-        _out, feats, _ = _run(_layer(SQUARE), METHOD=5, ZONES=zones.id(), MIN_AREA_HA=5)
+        _out, feats, _ = _run(PolygonDividerIrregular, _layer(SQUARE), ZONES=zones.id(), MIN_AREA_HA=5)
         self.assertEqual(len(feats), 2)  # faixa de 1 ha unida ao vizinho
         self.assertAlmostEqual(sum(_areas(feats)), 100.0, places=3)
 
     def test_geographic_input(self):
         wkt = 'POLYGON((-47.81 -2.95, -47.80 -2.95, -47.80 -2.94, -47.81 -2.94, -47.81 -2.95))'
-        out, feats, _ = _run(_layer(wkt, crs='EPSG:4674'), METHOD=1, AREA_MODE=1, NUM_PARTS=4)
+        out, feats, _ = _run(PolygonDividerEqualArea, _layer(wkt, crs='EPSG:4674'), AREA_MODE=1, NUM_PARTS=4)
         self.assertEqual(out.crs().authid(), 'EPSG:4674')
         self.assertEqual(len(feats), 4)
         areas = _areas(feats)

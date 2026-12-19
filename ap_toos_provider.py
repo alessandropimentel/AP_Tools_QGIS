@@ -17,7 +17,7 @@ from .algorithms.merge_layers import MergeLayers
 from .algorithms.reproject_layer import ReprojectLayer
 from .algorithms.photo_reader import PhotoReader
 from .algorithms.create_layer import CreateLayer
-from .algorithms.polygon_divider import PolygonDivider
+from .algorithms.polygon_divider import DIVIDER_ALGORITHMS
 
 class APToosProvider(QgsProcessingProvider):
     """Provedor de processamento que agrupa todas as ferramentas do AP Toos."""
@@ -39,7 +39,8 @@ class APToosProvider(QgsProcessingProvider):
         self.addAlgorithm(ReprojectLayer())
         self.addAlgorithm(PhotoReader())
         self.addAlgorithm(CreateLayer())
-        self.addAlgorithm(PolygonDivider())
+        for divider in DIVIDER_ALGORITHMS:
+            self.addAlgorithm(divider())
 
     def id(self):
         """Identificador único do provedor."""

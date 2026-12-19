@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Testes de Estrutura e Interface dos 9 Algoritmos do AP Toos
+Testes de Estrutura e Interface dos 14 Algoritmos do AP Toos
 © Alessandro Pimentel 2026, Especialista em Geoprocessamento
 """
 
@@ -14,11 +14,11 @@ from AP_Toos.algorithms.merge_layers import MergeLayers
 from AP_Toos.algorithms.reproject_layer import ReprojectLayer
 from AP_Toos.algorithms.photo_reader import PhotoReader
 from AP_Toos.algorithms.create_layer import CreateLayer
-from AP_Toos.algorithms.polygon_divider import PolygonDivider
+from AP_Toos.algorithms.polygon_divider import DIVIDER_ALGORITHMS
 
 
 class TestAlgorithmsStructure(unittest.TestCase):
-    """Verifica a integridade estrutural e registro de todos os 9 algoritmos."""
+    """Verifica a integridade estrutural e registro de todos os 14 algoritmos."""
 
     def setUp(self):
         self.provider = APToosProvider()
@@ -30,9 +30,8 @@ class TestAlgorithmsStructure(unittest.TestCase):
             MergeLayers(),
             ReprojectLayer(),
             PhotoReader(),
-            CreateLayer(),
-            PolygonDivider()
-        ]
+            CreateLayer()
+        ] + [cls() for cls in DIVIDER_ALGORITHMS]
 
     def test_provider_identity(self):
         """Verifica se o identificador e nome do provedor estão corretos."""
@@ -40,9 +39,9 @@ class TestAlgorithmsStructure(unittest.TestCase):
         self.assertIn('AP Toos', self.provider.name())
         self.assertIn('AP Toos', self.provider.longName())
 
-    def test_nine_algorithms_present(self):
-        """Verifica se exatamente 9 algoritmos estão definidos e carregados."""
-        self.assertEqual(len(self.algorithms), 9)
+    def test_all_algorithms_present(self):
+        """Verifica se exatamente 14 algoritmos estão definidos e carregados."""
+        self.assertEqual(len(self.algorithms), 14)
         names = [alg.name() for alg in self.algorithms]
         expected_names = [
             'coordinate_generator',
@@ -53,7 +52,12 @@ class TestAlgorithmsStructure(unittest.TestCase):
             'reproject_layer',
             'photo_reader',
             'create_layer',
-            'polygon_divider'
+            'polygon_divider_grid',
+            'polygon_divider_equal_area',
+            'polygon_divider_strips',
+            'polygon_divider_voronoi',
+            'polygon_divider_percent',
+            'polygon_divider_irregular'
         ]
         for expected in expected_names:
             self.assertIn(expected, names)
@@ -70,7 +74,7 @@ class TestAlgorithmsStructure(unittest.TestCase):
             self.assertIsNotNone(alg.createInstance(), f"Algoritmo {name} falhou em createInstance()")
 
     def test_algorithms_init_parameters(self):
-        """Verifica se o método initAlgorithm roda sem erros em todos os 9 algoritmos."""
+        """Verifica se o método initAlgorithm roda sem erros em todos os 14 algoritmos."""
         for alg in self.algorithms:
             alg.initAlgorithm()
             self.assertTrue(len(alg.parameterDefinitions()) > 0, f"Algoritmo {alg.name()} não registrou parâmetros.")
