@@ -107,6 +107,18 @@ class TestPolygonDivider(unittest.TestCase):
         self.assertEqual(len(feats), 6)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 100.0 / 6, places=3)
+        # azimute visível só em "Quadrículas por quantidade"; grade girada cobre toda a área
+        for cls, visible in ((PolygonDividerGridCount, True), (PolygonDividerGrid, False)):
+            alg = cls()
+            alg.initAlgorithm()
+            is_advanced = bool(alg.parameterDefinition('AZIMUTH').flags() & PARAM_FLAG_ADVANCED)
+            self.assertEqual(is_advanced, not visible, cls.__name__)
+        _out, feats, direction = _run(PolygonDividerGridCount, _layer(SQUARE), NUM_PARTS=4, AZIMUTH=30,
+                                      DIRECTION_OUTPUT='memory:')
+        self.assertAlmostEqual(sum(_areas(feats)), 100.0, places=3)
+        self.assertEqual(len(feats), 4)  # grade 2x2 ajustada à extensão na direção de 30°
+        line = list(direction.getFeatures())[0].geometry().asPolyline()
+        self.assertAlmostEqual(QgsPointXY(line[0]).azimuth(QgsPointXY(line[-1])), 30.0, places=3)
         # 300 m não divide 1000 m: bordas parciais descartadas quando pedido
         _out, partial, _ = _run(PolygonDividerGrid, _layer(SQUARE), CELL_WIDTH=300, CELL_HEIGHT=300)
         _out, whole, _ = _run(PolygonDividerGrid, _layer(SQUARE), CELL_WIDTH=300, CELL_HEIGHT=300,

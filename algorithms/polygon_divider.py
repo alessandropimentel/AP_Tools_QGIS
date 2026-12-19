@@ -760,10 +760,14 @@ class _GridBase(_PolygonDividerBase):
     METHOD_NAME = 'QUADRICULAS'
     USES_DIRECTION = True
 
-    def _add_grid_advanced(self):
+    def _add_grid_advanced(self, azimuth_advanced=True):
         self._add(QgsProcessingParameterBoolean(
             self.KEEP_PARTIAL, self.tr('Manter quadrículas parciais na borda'), defaultValue=True), True)
-        self._add_azimuth(description=self.tr('Rotação da grade (graus a partir do Norte, sentido horário)'))
+        if azimuth_advanced:
+            self._add_azimuth(description=self.tr('Rotação da grade (graus a partir do Norte, sentido horário)'))
+        else:
+            self._add_azimuth(advanced=False, description=self.tr(
+                'Azimute da quadrícula (graus a partir do Norte, sentido horário; 0 = alinhada ao Norte)'))
 
     def _cells(self, geom, state, feedback):
         raise NotImplementedError
@@ -821,13 +825,17 @@ class PolygonDividerGridCount(_GridBase):
             "Divisão automática em quadrículas: informe quantas quadrículas deseja e a grade é ajustada "
             "à extensão de cada polígono, com quadrículas de dimensões iguais. Em polígonos irregulares "
             "algumas quadrículas da borda ficam parciais ou vazias, então a quantidade final pode variar.\n\n"
-            "<b>Avançado</b>: descartar as quadrículas parciais da borda; girar a grade.")
+            "<b>Azimute da quadrícula</b>: direção da grade em graus a partir do Norte, sentido horário. "
+            "0 = grade alinhada Norte-Sul / Leste-Oeste; outro valor gira a grade, que se ajusta à extensão "
+            "da feição nessa direção. Em 'Parâmetros avançados', a 'Seta de direção' mostra no mapa a "
+            "direção usada.\n\n"
+            "<b>Avançado</b>: descartar as quadrículas parciais da borda.")
 
     def initMethodParameters(self):
         self._add(QgsProcessingParameterNumber(
             self.NUM_PARTS, self.tr('Número de quadrículas'),
             type=NUMBER_INTEGER, defaultValue=4, minValue=1, maxValue=MAX_PARTS))
-        self._add_grid_advanced()
+        self._add_grid_advanced(azimuth_advanced=False)
 
     def prepareMethod(self, parameters, context, feedback, work_crs):
         return {
