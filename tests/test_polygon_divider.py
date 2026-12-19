@@ -18,10 +18,13 @@ from qgis.core import (
     QgsVectorLayer,
 )
 
+from AP_Toos.compat import PARAM_FLAG_ADVANCED
 from AP_Toos.algorithms.polygon_divider import (
     DIVIDER_ALGORITHMS,
     PolygonDividerEqualArea,
+    PolygonDividerEqualCount,
     PolygonDividerGrid,
+    PolygonDividerGridCount,
     PolygonDividerIrregular,
     PolygonDividerPercent,
     PolygonDividerStrips,
@@ -72,32 +75,35 @@ def _areas(feats):
 class TestPolygonDivider(unittest.TestCase):
 
     def test_one_tool_per_method(self):
-        """Seis ferramentas, cada uma só com os parâmetros do seu método."""
+        """Uma ferramenta por método no grupo próprio, com poucos parâmetros visíveis."""
         names = set()
         for cls in DIVIDER_ALGORITHMS:
             alg = cls()
             alg.initAlgorithm()
             names.add(alg.name())
-            params = [p.name() for p in alg.parameterDefinitions()]
-            self.assertEqual(params[0], 'INPUT')
-            self.assertNotIn('METHOD', params)
-            self.assertTrue(alg.displayName().startswith('Dividir Polígono - '))
-        self.assertEqual(len(names), 6)
+            self.assertEqual(alg.groupId(), 'vetores_dividir_poligono')
+            self.assertEqual(alg.group(), 'Vetores - Dividir Polígono')
+            defs = alg.parameterDefinitions()
+            self.assertEqual(defs[0].name(), 'INPUT')
+            visible = [p.name() for p in defs if not (p.flags() & PARAM_FLAG_ADVANCED)
+                       and p.name() not in ('INPUT', 'OUTPUT', 'DIRECTION_OUTPUT')]
+            self.assertTrue(1 <= len(visible) <= 3, '{}: {}'.format(alg.name(), visible))
+        self.assertEqual(len(names), 8)
         grid = PolygonDividerGrid()
         grid.initAlgorithm()
         grid_params = [p.name() for p in grid.parameterDefinitions()]
-        for foreign in ('PERCENTAGES', 'SEED_POINTS', 'CUT_LINES', 'STRIP_WIDTH', 'PART_AREA_HA'):
+        for foreign in ('PERCENTAGES', 'SEED_POINTS', 'CUT_LINES', 'STRIP_WIDTH', 'PART_AREA_HA', 'NUM_PARTS'):
             self.assertNotIn(foreign, grid_params)
 
     def test_grid_fixed_size(self):
-        _out, feats, _ = _run(PolygonDividerGrid, _layer(SQUARE), GRID_MODE=0, CELL_WIDTH=250, CELL_HEIGHT=250)
+        _out, feats, _ = _run(PolygonDividerGrid, _layer(SQUARE), CELL_WIDTH=250, CELL_HEIGHT=250)
         self.assertEqual(len(feats), 16)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 6.25, places=3)
         self.assertEqual(feats[0]['METODO'], 'QUADRICULAS')
 
     def test_grid_auto_and_partial(self):
-        _out, feats, _ = _run(PolygonDividerGrid, _layer(SQUARE), GRID_MODE=1, NUM_PARTS=6)
+        _out, feats, _ = _run(PolygonDividerGridCount, _layer(SQUARE), NUM_PARTS=6)
         self.assertEqual(len(feats), 6)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 100.0 / 6, places=3)
@@ -109,7 +115,7 @@ class TestPolygonDivider(unittest.TestCase):
         self.assertEqual(len(whole), 9)
 
     def test_equal_area_with_remainder(self):
-        _out, feats, _ = _run(PolygonDividerEqualArea, _layer(L_SHAPE), AREA_MODE=0, PART_AREA_HA=10, REMAINDER=0)
+        _out, feats, _ = _run(PolygonDividerEqualArea, _layer(L_SHAPE), PART_AREA_HA=10, REMAINDER=0)
         areas = _areas(feats)
         self.assertEqual(len(areas), 8)
         for a in areas[:-1]:
@@ -122,20 +128,19 @@ class TestPolygonDivider(unittest.TestCase):
         self.assertEqual(len(feats), 7)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 75.0 / 7, places=3)
-        _out, feats, _ = _run(PolygonDividerEqualArea, _layer(L_SHAPE), AREA_MODE=1, NUM_PARTS=5, SHAPE=1,
-                              DIRECTION=2, AZIMUTH=30)
+        _out, feats, _ = _run(PolygonDividerEqualCount, _layer(L_SHAPE), NUM_PARTS=5, SHAPE=1, AZIMUTH=30)
         self.assertEqual(len(feats), 5)
         for a in _areas(feats):
             self.assertAlmostEqual(a, 15.0, places=3)
 
     def test_parallel_strips(self):
-        _out, feats, _ = _run(PolygonDividerStrips, _layer(SQUARE), DIRECTION=0, STRIP_MODE=0, STRIP_WIDTH=100)
+        _out, feats, _ = _run(PolygonDividerStrips, _layer(SQUARE), AZIMUTH=90, STRIP_WIDTH=100)
         self.assertEqual(len(feats), 10)
         # horizontal: numeradas de Norte para Sul
         self.assertGreater(feats[0].geometry().centroid().asPoint().y(),
                            feats[-1].geometry().centroid().asPoint().y())
-        _out, feats, direction = _run(PolygonDividerStrips, _layer(SQUARE), DIRECTION=2, AZIMUTH=45,
-                                      STRIP_MODE=1, NUM_PARTS=5, DIRECTION_OUTPUT='memory:')
+        _out, feats, direction = _run(PolygonDividerStrips, _layer(SQUARE), AZIMUTH=45, NUM_PARTS=5,
+                                      DIRECTION_OUTPUT='memory:')
         self.assertEqual(len(feats), 5)
         self.assertAlmostEqual(sum(_areas(feats)), 100.0, places=3)
         arrows = list(direction.getFeatures())
@@ -191,7 +196,7 @@ class TestPolygonDivider(unittest.TestCase):
 
     def test_geographic_input(self):
         wkt = 'POLYGON((-47.81 -2.95, -47.80 -2.95, -47.80 -2.94, -47.81 -2.94, -47.81 -2.95))'
-        out, feats, _ = _run(PolygonDividerEqualArea, _layer(wkt, crs='EPSG:4674'), AREA_MODE=1, NUM_PARTS=4)
+        out, feats, _ = _run(PolygonDividerEqualCount, _layer(wkt, crs='EPSG:4674'), NUM_PARTS=4)
         self.assertEqual(out.crs().authid(), 'EPSG:4674')
         self.assertEqual(len(feats), 4)
         areas = _areas(feats)

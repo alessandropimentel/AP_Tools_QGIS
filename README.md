@@ -25,13 +25,15 @@ O plugin conta com uma arquitetura técnica moderna baseada no módulo centraliz
 6. **Reprojetar Camada Vetorial:** Converte camadas vetoriais para qualquer CRS de destino com alinhamento geométrico rigoroso.
 7. **Criar Camada:** Cria camadas vetoriais (Ponto, Linha ou Polígono) temporárias ou em Shapefile com gatilhos de campos dinâmicos (`applyOnUpdate`) para área, perímetro, coordenadas e timestamps.
 8. **Leitor de Fotos com OCR:** Extrai dados geográficos de fotos via metadados EXIF GPS ou via reconhecimento óptico de caracteres (OCR) com suporte a 10 formatos de coordenadas (GD, GMS, GMD, MGRS, UTM, ECEF, UPS, GNSS, Polar) e geocodificação Nominatim.
-9. **Dividir Polígono** — seis ferramentas no grupo Vetores, uma por método, cada uma só com os parâmetros do seu método. Todas gravam os atributos originais + PARTE, METODO, AREA_HA e PERC:
-   - **Dividir Polígono - Quadrículas:** quadrículas de dimensões iguais, com largura x altura em metros ou automática pelo número de quadrículas; rotação opcional da grade e opção de descartar quadrículas parciais.
-   - **Dividir Polígono - Áreas Iguais:** partes com a mesma área (ex.: 10 ha cada) ou um número de partes, em blocos compactos ou faixas, com controle da sobra.
-   - **Dividir Polígono - Faixas Paralelas:** faixas horizontais, verticais ou por azimute, por largura ou número de faixas, com seta opcional para visualizar a direção.
-   - **Dividir Polígono - Voronoi:** setores de influência a partir de pontos informados ou aleatórios, com regularização de Lloyd.
-   - **Dividir Polígono - Porcentagem:** partes com as porcentagens informadas (ex.: 50; 30; 20).
-   - **Dividir Polígono - Irregular:** divisão por linhas de corte (rios, estradas) e zonas com campo de critério, unindo pedaços menores que a área mínima.
+9. **Dividir Polígono** — grupo próprio **Vetores - Dividir Polígono**, com uma ferramenta por método. Cada uma mostra só os parâmetros essenciais; as opções secundárias ficam em "Parâmetros avançados". Todas gravam os atributos originais + PARTE, METODO, AREA_HA e PERC:
+   - **Quadrículas por tamanho:** largura x altura em metros (avançado: rotação da grade, descartar quadrículas parciais).
+   - **Quadrículas por quantidade:** divisão automática pelo número de quadrículas.
+   - **Áreas iguais por hectare:** partes com a mesma área (ex.: 10 ha), com a sobra como última parte (avançado: distribuir a sobra, formato, direção).
+   - **Áreas iguais por número de partes:** N partes de mesma área.
+   - **Faixas paralelas:** direção pelo azimute (0 = Norte-Sul, 90 = Leste-Oeste) e largura, com seta opcional para visualizar a direção.
+   - **Diagrama de Voronoi:** setores de influência a partir de pontos informados ou aleatórios.
+   - **Divisão por porcentagem:** ex.: 50; 30; 20.
+   - **Divisão irregular (linhas e zonas):** linhas de corte (rios, estradas) e zonas com campo de critério.
 
 ---
 

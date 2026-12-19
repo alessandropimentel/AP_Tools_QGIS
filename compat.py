@@ -122,6 +122,10 @@ NUMBER_INTEGER = _resolve(
     (Qgis, 'ProcessingNumberParameterType.Integer'),
     (_qgis_core, 'QgsProcessingParameterNumber.Integer'),
 )
+PARAM_FLAG_ADVANCED = _resolve(
+    (Qgis, 'ProcessingParameterFlag.Advanced'),
+    (_qgis_core, 'QgsProcessingParameterDefinition.FlagAdvanced'),
+)
 FILE_BEHAVIOR_FILE = _resolve(
     (Qgis, 'ProcessingFileParameterBehavior.File'),
     (QgsProcessingParameterFile, 'File'),

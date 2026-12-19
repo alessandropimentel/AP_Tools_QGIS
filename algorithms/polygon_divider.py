@@ -3,7 +3,7 @@
 AP Toos - Dividir Polígono
 © Alessandro Pimentel 2026, Especialista em Geoprocessamento
 
-Seis ferramentas (uma por método) que dividem cada feição de uma camada de
+Ferramentas do grupo 'Vetores - Dividir Polígono' (uma por método) que dividem cada feição de uma camada de
 polígonos: quadrículas, áreas iguais, faixas paralelas, Voronoi, porcentagem
 e divisão irregular (linhas de corte / zonas). Todas compartilham a classe
 base _PolygonDividerBase (SRC de trabalho, campos de saída, seta de direção).
@@ -52,6 +52,7 @@ from ..compat import (
     SOURCE_TYPE_VECTOR_LINE,
     NUMBER_DOUBLE,
     NUMBER_INTEGER,
+    PARAM_FLAG_ADVANCED,
     WKB_MULTIPOLYGON,
     WKB_LINESTRING,
     GEOM_TYPE_POLYGON,
@@ -460,18 +461,14 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
     parâmetros do seu método (initMethodParameters) e implementa divide()."""
 
     INPUT = 'INPUT'
-    DIRECTION = 'DIRECTION'
     AZIMUTH = 'AZIMUTH'
     NUM_PARTS = 'NUM_PARTS'
-    GRID_MODE = 'GRID_MODE'
     CELL_WIDTH = 'CELL_WIDTH'
     CELL_HEIGHT = 'CELL_HEIGHT'
     KEEP_PARTIAL = 'KEEP_PARTIAL'
-    AREA_MODE = 'AREA_MODE'
     PART_AREA_HA = 'PART_AREA_HA'
     REMAINDER = 'REMAINDER'
     SHAPE = 'SHAPE'
-    STRIP_MODE = 'STRIP_MODE'
     STRIP_WIDTH = 'STRIP_WIDTH'
     SEED_POINTS = 'SEED_POINTS'
     RANDOM_SEED = 'RANDOM_SEED'
@@ -487,8 +484,9 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
 
     # Definidos pelas subclasses
     ALG_ID = ''
-    METHOD_NAME = ''          # valor gravado no campo METODO
-    USES_DIRECTION = False    # gera a camada opcional de seta de direção
+    METHOD_NAME = ''           # valor gravado no campo METODO
+    USES_DIRECTION = False     # tem azimute e a saída opcional de seta
+    ARROW_ADVANCED = True      # seta de direção em "Parâmetros avançados"
 
     _styler = None  # mantém o pós-processador vivo até o QGIS carregar a camada
 
@@ -499,10 +497,10 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
         return 'polygon_divider_' + self.ALG_ID
 
     def group(self):
-        return self.tr('Vetores')
+        return self.tr('Vetores - Dividir Polígono')
 
     def groupId(self):
-        return 'vetores'
+        return 'vetores_dividir_poligono'
 
     def createInstance(self):
         return self.__class__()
@@ -512,11 +510,9 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
 
     def shortHelpString(self):
         common = self.tr(
-            "\n\n<b>Saída</b>: atributos originais + PARTE (número da parte na feição), METODO, "
-            "AREA_HA e PERC (% da área da feição).\n\n"
-            "<b>Unidades</b>: distâncias em metros e áreas planas. Se a camada estiver em SRC projetado "
-            "em metros, ele é usado; senão (ex.: SIRGAS 2000 geográfico) os cálculos são feitos em uma "
-            "projeção equivalente (Lambert) centrada na camada e o resultado volta ao SRC original.\n\n"
+            "\n\n<b>Saída</b>: atributos originais + PARTE, METODO, AREA_HA e PERC (% da área da feição).\n\n"
+            "Distâncias em metros e áreas planas. Camadas em SRC geográfico (ex.: SIRGAS 2000) são "
+            "calculadas em uma projeção equivalente centrada na camada; o resultado volta ao SRC original.\n\n"
             "Copyright: © Alessandro Pimentel 2026, Especialista em Geoprocessamento")
         return self.methodHelp() + common
 
@@ -530,36 +526,42 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterFeatureSink(
             self.OUTPUT, self.tr('Polígonos divididos')))
         if self.USES_DIRECTION:
-            self.addParameter(QgsProcessingParameterFeatureSink(
+            arrow = QgsProcessingParameterFeatureSink(
                 self.DIRECTION_OUTPUT, self.tr('Seta de direção (visualização)'),
-                optional=True, createByDefault=False))
+                optional=True, createByDefault=False)
+            if self.ARROW_ADVANCED:
+                self._advanced(arrow)
+            self.addParameter(arrow)
 
     def initMethodParameters(self):
         raise NotImplementedError
 
-    def _add_direction(self, default=1):
-        self.addParameter(QgsProcessingParameterEnum(
-            self.DIRECTION, self.tr('Direção'),
-            options=[self.tr('Horizontal (Leste-Oeste)'), self.tr('Vertical (Norte-Sul)'),
-                     self.tr('Azimute personalizado')],
-            defaultValue=default))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.AZIMUTH, self.tr('Azimute personalizado (graus a partir do Norte, sentido horário)'),
-            type=NUMBER_DOUBLE, defaultValue=45.0, minValue=0.0, maxValue=360.0))
+    @staticmethod
+    def _advanced(param):
+        """Move o parâmetro para o bloco recolhido 'Parâmetros avançados'."""
+        param.setFlags(param.flags() | PARAM_FLAG_ADVANCED)
+        return param
 
-    def _add_shape(self):
-        self.addParameter(QgsProcessingParameterEnum(
+    def _add(self, param, advanced=False):
+        if advanced:
+            self._advanced(param)
+        self.addParameter(param)
+
+    def _add_azimuth(self, advanced=True, description=None):
+        self._add(QgsProcessingParameterNumber(
+            self.AZIMUTH,
+            description or self.tr('Direção dos cortes (azimute em graus: 0 = Norte-Sul, 90 = Leste-Oeste)'),
+            type=NUMBER_DOUBLE, defaultValue=0.0, minValue=0.0, maxValue=360.0), advanced)
+
+    def _add_shape(self, default=0):
+        self._add(QgsProcessingParameterEnum(
             self.SHAPE, self.tr('Formato das partes'),
-            options=[self.tr('Blocos compactos'), self.tr('Faixas na direção escolhida')], defaultValue=0))
+            options=[self.tr('Blocos compactos'), self.tr('Faixas na direção dos cortes')],
+            defaultValue=default), advanced=True)
 
     def azimuth(self, parameters, context):
-        """Azimute em graus: Direção (horizontal=90, vertical=0, personalizado) ou só o AZIMUTH."""
-        if self.parameterDefinition(self.DIRECTION) is not None:
-            direction = self.parameterAsEnum(parameters, self.DIRECTION, context)
-            if direction == 0:
-                return 90.0
-            if direction == 1:
-                return 0.0
+        if self.parameterDefinition(self.AZIMUTH) is None:
+            return 0.0
         return self.parameterAsDouble(parameters, self.AZIMUTH, context) % 360.0
 
     # ------------------------------------------------------------------
@@ -574,7 +576,7 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
         return []
 
     def divide(self, geom, state, parameters, context, feedback, fid):
-        """Retorna [(pedaço, [valores dos campos extras])] no SRC de trabalho."""
+        """Retorna [(pedaço, [valores dos campos extras] ou None)] no SRC de trabalho."""
         raise NotImplementedError
 
     # ------------------------------------------------------------------
@@ -642,7 +644,7 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
             state = self.prepareMethod(parameters, context, feedback, work_crs)
         except QgsCsException as err:
             raise QgsProcessingException(self.tr('Erro ao reprojetar camada auxiliar: {}').format(err))
-        azimuth = self.azimuth(parameters, context) if self.USES_DIRECTION else None
+        azimuth = self.azimuth(parameters, context)
 
         # ---------- campos e saídas ----------
         fields = QgsFields(source.fields())
@@ -752,190 +754,232 @@ class _PolygonDividerBase(QgsProcessingAlgorithm):
 
 
 # ---------------------------------------------------------------------------
-# 1. Quadrículas
+# Quadrículas
 # ---------------------------------------------------------------------------
-class PolygonDividerGrid(_PolygonDividerBase):
-    ALG_ID = 'grid'
+class _GridBase(_PolygonDividerBase):
     METHOD_NAME = 'QUADRICULAS'
     USES_DIRECTION = True
 
+    def _add_grid_advanced(self):
+        self._add(QgsProcessingParameterBoolean(
+            self.KEEP_PARTIAL, self.tr('Manter quadrículas parciais na borda'), defaultValue=True), True)
+        self._add_azimuth(description=self.tr('Rotação da grade (graus a partir do Norte, sentido horário)'))
+
+    def _cells(self, geom, state, feedback):
+        raise NotImplementedError
+
+    def divide(self, geom, state, parameters, context, feedback, fid):
+        try:
+            return self._plain(self._cells(geom, state, feedback))
+        except ValueError as err:
+            raise QgsProcessingException(self.tr(
+                'Feição {}: {} quadrículas excedem o limite de {}. Aumente o tamanho da quadrícula.'
+            ).format(fid, err, MAX_GRID_CELLS))
+
+
+class PolygonDividerGrid(_GridBase):
+    ALG_ID = 'grid_size'
+
     def displayName(self):
-        return self.tr('Dividir Polígono - Quadrículas')
+        return self.tr('Quadrículas por tamanho')
 
     def methodHelp(self):
         return self.tr(
-            "Divide cada polígono em quadrículas de dimensões iguais.\n\n"
-            "<b>Dimensão</b>:\n"
-            "- Tamanho definido: informe a largura e a altura da quadrícula em metros.\n"
-            "- Automática: informe o número de quadrículas; a grade é ajustada à extensão da feição "
-            "com células iguais.\n\n"
-            "<b>Manter quadrículas parciais</b>: as quadrículas da borda são recortadas pelo limite; "
-            "desmarque para manter só as inteiras.\n\n"
-            "<b>Rotação</b>: 0 = grade alinhada Norte-Sul / Leste-Oeste; outro valor gira a grade "
-            "(graus a partir do Norte, sentido horário).")
+            "Divide cada polígono em quadrículas com a largura e a altura informadas, em metros. "
+            "As quadrículas da borda são recortadas pelo limite do polígono.\n\n"
+            "<b>Avançado</b>: descartar as quadrículas parciais da borda; girar a grade.")
 
     def initMethodParameters(self):
-        t = self.tr
-        self.addParameter(QgsProcessingParameterEnum(
-            self.GRID_MODE, t('Dimensão'),
-            options=[t('Tamanho definido (largura x altura)'), t('Automática (pelo número de quadrículas)')],
-            defaultValue=0))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.CELL_WIDTH, t('Largura da quadrícula (m) - tamanho definido'),
+        self._add(QgsProcessingParameterNumber(
+            self.CELL_WIDTH, self.tr('Largura da quadrícula (m)'),
             type=NUMBER_DOUBLE, defaultValue=100.0, minValue=0.01))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.CELL_HEIGHT, t('Altura da quadrícula (m) - tamanho definido'),
+        self._add(QgsProcessingParameterNumber(
+            self.CELL_HEIGHT, self.tr('Altura da quadrícula (m)'),
             type=NUMBER_DOUBLE, defaultValue=100.0, minValue=0.01))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.NUM_PARTS, t('Número de quadrículas - automática'),
-            type=NUMBER_INTEGER, defaultValue=4, minValue=1, maxValue=MAX_PARTS))
-        self.addParameter(QgsProcessingParameterBoolean(
-            self.KEEP_PARTIAL, t('Manter quadrículas parciais na borda'), defaultValue=True))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.AZIMUTH, t('Rotação da grade (graus a partir do Norte, sentido horário)'),
-            type=NUMBER_DOUBLE, defaultValue=0.0, minValue=0.0, maxValue=360.0))
+        self._add_grid_advanced()
 
     def prepareMethod(self, parameters, context, feedback, work_crs):
         return {
-            'auto': self.parameterAsEnum(parameters, self.GRID_MODE, context) == 1,
             'w': self.parameterAsDouble(parameters, self.CELL_WIDTH, context),
             'h': self.parameterAsDouble(parameters, self.CELL_HEIGHT, context),
+            'keep': self.parameterAsBool(parameters, self.KEEP_PARTIAL, context),
+            'az': self.azimuth(parameters, context),
+        }
+
+    def _cells(self, geom, state, feedback):
+        return split_grid(geom, state['az'], state['w'], state['h'], state['keep'], feedback=feedback)
+
+
+class PolygonDividerGridCount(_GridBase):
+    ALG_ID = 'grid_count'
+
+    def displayName(self):
+        return self.tr('Quadrículas por quantidade')
+
+    def methodHelp(self):
+        return self.tr(
+            "Divisão automática em quadrículas: informe quantas quadrículas deseja e a grade é ajustada "
+            "à extensão de cada polígono, com quadrículas de dimensões iguais. Em polígonos irregulares "
+            "algumas quadrículas da borda ficam parciais ou vazias, então a quantidade final pode variar.\n\n"
+            "<b>Avançado</b>: descartar as quadrículas parciais da borda; girar a grade.")
+
+    def initMethodParameters(self):
+        self._add(QgsProcessingParameterNumber(
+            self.NUM_PARTS, self.tr('Número de quadrículas'),
+            type=NUMBER_INTEGER, defaultValue=4, minValue=1, maxValue=MAX_PARTS))
+        self._add_grid_advanced()
+
+    def prepareMethod(self, parameters, context, feedback, work_crs):
+        return {
             'n': self.parameterAsInt(parameters, self.NUM_PARTS, context),
             'keep': self.parameterAsBool(parameters, self.KEEP_PARTIAL, context),
             'az': self.azimuth(parameters, context),
         }
 
-    def divide(self, geom, state, parameters, context, feedback, fid):
+    def _cells(self, geom, state, feedback):
         az = state['az']
-        try:
-            if state['auto']:
-                frame = Frame(az, geom.boundingBox().center())
-                smin, smax, tmin, tmax = frame.extent(geom)
-                w, h = max(tmax - tmin, 1e-9), max(smax - smin, 1e-9)
-                ncols = max(1, int(round(math.sqrt(state['n'] * w / h))))
-                nrows = max(1, int(math.ceil(state['n'] / float(ncols))))
-                pieces = split_grid(geom, az, w / ncols, h / nrows, state['keep'], ncols, nrows, feedback)
-            else:
-                pieces = split_grid(geom, az, state['w'], state['h'], state['keep'], feedback=feedback)
-        except ValueError as err:
-            raise QgsProcessingException(self.tr(
-                'Feição {}: {} quadrículas excedem o limite de {}. Aumente o tamanho da quadrícula.'
-            ).format(fid, err, MAX_GRID_CELLS))
-        return self._plain(pieces)
+        frame = Frame(az, geom.boundingBox().center())
+        smin, smax, tmin, tmax = frame.extent(geom)
+        w, h = max(tmax - tmin, 1e-9), max(smax - smin, 1e-9)
+        ncols = max(1, int(round(math.sqrt(state['n'] * w / h))))
+        nrows = max(1, int(math.ceil(state['n'] / float(ncols))))
+        return split_grid(geom, az, w / ncols, h / nrows, state['keep'], ncols, nrows, feedback)
 
 
 # ---------------------------------------------------------------------------
-# 2. Áreas iguais
+# Áreas iguais
 # ---------------------------------------------------------------------------
-class PolygonDividerEqualArea(_PolygonDividerBase):
-    ALG_ID = 'equal_area'
+class _EqualAreaBase(_PolygonDividerBase):
     METHOD_NAME = 'AREAS_IGUAIS'
     USES_DIRECTION = True
 
-    def displayName(self):
-        return self.tr('Dividir Polígono - Áreas Iguais')
-
-    def methodHelp(self):
-        return self.tr(
-            "Cria subdivisões com a mesma área, independentemente do formato da feição.\n\n"
-            "<b>Critério</b>:\n"
-            "- Área de cada parte (ha): ex.: 10 ha cada. A <b>sobra</b> (área que não completa uma parte) "
-            "pode virar uma parte própria ou ser distribuída igualmente entre as partes.\n"
-            "- Número de partes: a feição é dividida em N partes iguais.\n\n"
-            "<b>Formato das partes</b>: 'Blocos compactos' gera partes próximas de quadrados; "
-            "'Faixas' gera tiras paralelas à direção escolhida.\n\n"
-            "<b>Direção</b>: orientação dos cortes (horizontal, vertical ou azimute). A saída opcional "
-            "'Seta de direção' mostra a direção usada.")
-
-    def initMethodParameters(self):
-        t = self.tr
-        self.addParameter(QgsProcessingParameterEnum(
-            self.AREA_MODE, t('Critério'),
-            options=[t('Área de cada parte (ha)'), t('Número de partes')], defaultValue=0))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.PART_AREA_HA, t('Área de cada parte (ha)'),
-            type=NUMBER_DOUBLE, defaultValue=10.0, minValue=0.0001))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.NUM_PARTS, t('Número de partes'),
-            type=NUMBER_INTEGER, defaultValue=4, minValue=1, maxValue=MAX_PARTS))
-        self.addParameter(QgsProcessingParameterEnum(
-            self.REMAINDER, t('Sobra de área (critério por área)'),
-            options=[t('Criar uma parte com a sobra'), t('Distribuir a sobra entre as partes')], defaultValue=0))
-        self._add_shape()
-        self._add_direction()
-
-    def prepareMethod(self, parameters, context, feedback, work_crs):
-        return {
-            'by_count': self.parameterAsEnum(parameters, self.AREA_MODE, context) == 1,
-            'part_m2': self.parameterAsDouble(parameters, self.PART_AREA_HA, context) * 10000.0,
-            'n': self.parameterAsInt(parameters, self.NUM_PARTS, context),
-            'distribute': self.parameterAsEnum(parameters, self.REMAINDER, context) == 1,
-            'blocks': self.parameterAsEnum(parameters, self.SHAPE, context) == 0,
-            'az': self.azimuth(parameters, context),
-        }
+    def _targets(self, geom, state, feedback, fid):
+        raise NotImplementedError
 
     def divide(self, geom, state, parameters, context, feedback, fid):
-        total = geom.area()
-        if state['by_count']:
-            targets = [total / state['n']] * state['n']
-        else:
-            part_m2 = state['part_m2']
-            n_full = int(math.floor(total / part_m2 + 1e-9))
-            if n_full == 0:
-                feedback.pushWarning(self.tr(
-                    'Feição {}: área ({:.4f} ha) menor que a área da parte; mantida inteira.'
-                ).format(fid, total / 10000.0))
-                return [(geom, None)]
-            if n_full > MAX_PARTS:
-                raise QgsProcessingException(self.tr(
-                    'Feição {}: {} partes excedem o limite de {}.').format(fid, n_full, MAX_PARTS))
-            rest = total - n_full * part_m2
-            if state['distribute'] or rest <= total * 1e-6:
-                targets = [total / n_full] * n_full
-            else:
-                targets = [part_m2] * n_full + [rest]
-                feedback.pushInfo(self.tr('Feição {}: {} partes de {:.4f} ha + sobra de {:.4f} ha.').format(
-                    fid, n_full, part_m2 / 10000.0, rest / 10000.0))
+        targets = self._targets(geom, state, feedback, fid)
+        if targets is None:
+            return [(geom, None)]
         if state['blocks']:
             return self._plain(split_blocks(geom, state['az'], targets, feedback))
         return self._plain(split_by_targets(geom, state['az'], targets, feedback))
 
 
+class PolygonDividerEqualArea(_EqualAreaBase):
+    ALG_ID = 'equal_area'
+
+    def displayName(self):
+        return self.tr('Áreas iguais por hectare')
+
+    def methodHelp(self):
+        return self.tr(
+            "Divide cada polígono em partes com a área informada (ex.: 10 ha cada), "
+            "independentemente do formato.\n\n"
+            "A área que não completa uma parte (sobra) vira a última parte.\n\n"
+            "<b>Avançado</b>: distribuir a sobra entre as partes; formato em faixas em vez de blocos; "
+            "direção dos cortes; seta de direção.")
+
+    def initMethodParameters(self):
+        self._add(QgsProcessingParameterNumber(
+            self.PART_AREA_HA, self.tr('Área de cada parte (ha)'),
+            type=NUMBER_DOUBLE, defaultValue=10.0, minValue=0.0001))
+        self._add(QgsProcessingParameterEnum(
+            self.REMAINDER, self.tr('Sobra de área'),
+            options=[self.tr('Criar uma parte com a sobra'), self.tr('Distribuir a sobra entre as partes')],
+            defaultValue=0), advanced=True)
+        self._add_shape()
+        self._add_azimuth()
+
+    def prepareMethod(self, parameters, context, feedback, work_crs):
+        return {
+            'part_m2': self.parameterAsDouble(parameters, self.PART_AREA_HA, context) * 10000.0,
+            'distribute': self.parameterAsEnum(parameters, self.REMAINDER, context) == 1,
+            'blocks': self.parameterAsEnum(parameters, self.SHAPE, context) == 0,
+            'az': self.azimuth(parameters, context),
+        }
+
+    def _targets(self, geom, state, feedback, fid):
+        total = geom.area()
+        part_m2 = state['part_m2']
+        n_full = int(math.floor(total / part_m2 + 1e-9))
+        if n_full == 0:
+            feedback.pushWarning(self.tr(
+                'Feição {}: área ({:.4f} ha) menor que a área da parte; mantida inteira.'
+            ).format(fid, total / 10000.0))
+            return None
+        if n_full > MAX_PARTS:
+            raise QgsProcessingException(self.tr(
+                'Feição {}: {} partes excedem o limite de {}.').format(fid, n_full, MAX_PARTS))
+        rest = total - n_full * part_m2
+        if state['distribute'] or rest <= total * 1e-6:
+            return [total / n_full] * n_full
+        feedback.pushInfo(self.tr('Feição {}: {} partes de {:.4f} ha + sobra de {:.4f} ha.').format(
+            fid, n_full, part_m2 / 10000.0, rest / 10000.0))
+        return [part_m2] * n_full + [rest]
+
+
+class PolygonDividerEqualCount(_EqualAreaBase):
+    ALG_ID = 'equal_count'
+
+    def displayName(self):
+        return self.tr('Áreas iguais por número de partes')
+
+    def methodHelp(self):
+        return self.tr(
+            "Divide cada polígono no número de partes informado, todas com a mesma área, "
+            "independentemente do formato.\n\n"
+            "<b>Avançado</b>: formato em faixas em vez de blocos; direção dos cortes; seta de direção.")
+
+    def initMethodParameters(self):
+        self._add(QgsProcessingParameterNumber(
+            self.NUM_PARTS, self.tr('Número de partes'),
+            type=NUMBER_INTEGER, defaultValue=4, minValue=1, maxValue=MAX_PARTS))
+        self._add_shape()
+        self._add_azimuth()
+
+    def prepareMethod(self, parameters, context, feedback, work_crs):
+        return {
+            'n': self.parameterAsInt(parameters, self.NUM_PARTS, context),
+            'blocks': self.parameterAsEnum(parameters, self.SHAPE, context) == 0,
+            'az': self.azimuth(parameters, context),
+        }
+
+    def _targets(self, geom, state, feedback, fid):
+        return [geom.area() / state['n']] * state['n']
+
+
 # ---------------------------------------------------------------------------
-# 3. Faixas paralelas
+# Faixas paralelas
 # ---------------------------------------------------------------------------
 class PolygonDividerStrips(_PolygonDividerBase):
     ALG_ID = 'strips'
     METHOD_NAME = 'FAIXAS'
     USES_DIRECTION = True
+    ARROW_ADVANCED = False  # a visualização da direção é parte do método
 
     def displayName(self):
-        return self.tr('Dividir Polígono - Faixas Paralelas')
+        return self.tr('Faixas paralelas')
 
     def methodHelp(self):
         return self.tr(
-            "Divide cada polígono em faixas paralelas de mesma largura.\n\n"
-            "<b>Direção</b>: horizontal (faixas Leste-Oeste, numeradas de Norte para Sul), vertical "
-            "(faixas Norte-Sul, numeradas de Oeste para Leste) ou seguindo um azimute (graus a partir do "
-            "Norte, sentido horário). Marque a saída 'Seta de direção' para visualizar o azimute.\n\n"
-            "<b>Critério</b>: largura da faixa em metros, ou número de faixas (a largura é calculada).")
+            "Divide cada polígono em faixas paralelas com a largura informada.\n\n"
+            "<b>Direção das faixas</b> (azimute em graus a partir do Norte, sentido horário): "
+            "0 = faixas Norte-Sul (verticais), 90 = faixas Leste-Oeste (horizontais), ou qualquer outro "
+            "ângulo. Escolha uma saída em 'Seta de direção' para ver no mapa a direção usada.\n\n"
+            "<b>Avançado</b>: informar o número de faixas em vez da largura.")
 
     def initMethodParameters(self):
-        t = self.tr
-        self._add_direction()
-        self.addParameter(QgsProcessingParameterEnum(
-            self.STRIP_MODE, t('Critério'),
-            options=[t('Largura da faixa (m)'), t('Número de faixas')], defaultValue=0))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.STRIP_WIDTH, t('Largura da faixa (m)'),
+        self._add_azimuth(advanced=False, description=self.tr(
+            'Direção das faixas (azimute em graus: 0 = Norte-Sul, 90 = Leste-Oeste)'))
+        self._add(QgsProcessingParameterNumber(
+            self.STRIP_WIDTH, self.tr('Largura da faixa (m)'),
             type=NUMBER_DOUBLE, defaultValue=100.0, minValue=0.01))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.NUM_PARTS, t('Número de faixas'),
-            type=NUMBER_INTEGER, defaultValue=4, minValue=1, maxValue=MAX_PARTS))
+        self._add(QgsProcessingParameterNumber(
+            self.NUM_PARTS, self.tr('Número de faixas (0 = usar a largura)'),
+            type=NUMBER_INTEGER, defaultValue=0, minValue=0, maxValue=MAX_PARTS), advanced=True)
 
     def prepareMethod(self, parameters, context, feedback, work_crs):
         return {
-            'by_count': self.parameterAsEnum(parameters, self.STRIP_MODE, context) == 1,
             'width': self.parameterAsDouble(parameters, self.STRIP_WIDTH, context),
             'n': self.parameterAsInt(parameters, self.NUM_PARTS, context),
             'az': self.azimuth(parameters, context),
@@ -943,7 +987,7 @@ class PolygonDividerStrips(_PolygonDividerBase):
 
     def divide(self, geom, state, parameters, context, feedback, fid):
         try:
-            if state['by_count']:
+            if state['n'] > 0:
                 pieces = split_strips(geom, state['az'], count=state['n'], feedback=feedback)
             else:
                 pieces = split_strips(geom, state['az'], width=state['width'], feedback=feedback)
@@ -954,39 +998,37 @@ class PolygonDividerStrips(_PolygonDividerBase):
 
 
 # ---------------------------------------------------------------------------
-# 4. Voronoi
+# Voronoi
 # ---------------------------------------------------------------------------
 class PolygonDividerVoronoi(_PolygonDividerBase):
     ALG_ID = 'voronoi'
     METHOD_NAME = 'VORONOI'
 
     def displayName(self):
-        return self.tr('Dividir Polígono - Voronoi')
+        return self.tr('Diagrama de Voronoi')
 
     def methodHelp(self):
         return self.tr(
-            "Cria setores (áreas de influência) a partir de pontos distribuídos dentro do polígono: "
-            "cada setor reúne a área mais próxima do seu ponto.\n\n"
-            "<b>Pontos geradores</b>: camada de pontos (só os pontos dentro de cada feição são usados). "
-            "Se ficar vazio, são gerados pontos aleatórios: informe a quantidade e a semente "
-            "(a mesma semente repete o resultado).\n\n"
-            "<b>Iterações de regularização (Lloyd)</b>: cada iteração move os pontos para o centro do "
-            "seu setor, deixando os setores mais uniformes. Use 0 para manter os pontos originais.")
+            "Cria setores (áreas de influência) a partir de pontos dentro do polígono: cada setor reúne "
+            "a área mais próxima do seu ponto.\n\n"
+            "Use uma camada de pontos geradores ou deixe-a vazia para gerar a quantidade informada de "
+            "pontos aleatórios.\n\n"
+            "<b>Avançado</b>: semente dos pontos aleatórios (a mesma semente repete o resultado) e "
+            "iterações de regularização, que deixam os setores mais uniformes (0 = manter os pontos).")
 
     def initMethodParameters(self):
-        t = self.tr
-        self.addParameter(QgsProcessingParameterFeatureSource(
-            self.SEED_POINTS, t('Pontos geradores (vazio = pontos aleatórios)'),
+        self._add(QgsProcessingParameterFeatureSource(
+            self.SEED_POINTS, self.tr('Pontos geradores (vazio = pontos aleatórios)'),
             [SOURCE_TYPE_VECTOR_POINT], optional=True))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.NUM_PARTS, t('Quantidade de pontos aleatórios'),
+        self._add(QgsProcessingParameterNumber(
+            self.NUM_PARTS, self.tr('Quantidade de pontos aleatórios'),
             type=NUMBER_INTEGER, defaultValue=4, minValue=1, maxValue=MAX_PARTS))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.RANDOM_SEED, t('Semente dos pontos aleatórios'),
-            type=NUMBER_INTEGER, defaultValue=1, minValue=1))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.LLOYD_ITER, t('Iterações de regularização (Lloyd)'),
-            type=NUMBER_INTEGER, defaultValue=5, minValue=0, maxValue=50))
+        self._add(QgsProcessingParameterNumber(
+            self.RANDOM_SEED, self.tr('Semente dos pontos aleatórios'),
+            type=NUMBER_INTEGER, defaultValue=1, minValue=1), advanced=True)
+        self._add(QgsProcessingParameterNumber(
+            self.LLOYD_ITER, self.tr('Iterações de regularização (Lloyd)'),
+            type=NUMBER_INTEGER, defaultValue=5, minValue=0, maxValue=50), advanced=True)
 
     def prepareMethod(self, parameters, context, feedback, work_crs):
         points = []
@@ -1017,7 +1059,7 @@ class PolygonDividerVoronoi(_PolygonDividerBase):
 
 
 # ---------------------------------------------------------------------------
-# 5. Porcentagem
+# Porcentagem
 # ---------------------------------------------------------------------------
 class PolygonDividerPercent(_PolygonDividerBase):
     ALG_ID = 'percent'
@@ -1025,27 +1067,20 @@ class PolygonDividerPercent(_PolygonDividerBase):
     USES_DIRECTION = True
 
     def displayName(self):
-        return self.tr('Dividir Polígono - Porcentagem')
+        return self.tr('Divisão por porcentagem')
 
     def methodHelp(self):
         return self.tr(
-            "Divide cada polígono em partes com as porcentagens da área informadas.\n\n"
-            "<b>Porcentagens</b>: valores separados por ponto e vírgula, na ordem das partes "
-            "(ex.: 50; 30; 20). Aceita vírgula decimal (33,5). Se a soma for menor que 100%, a sobra "
-            "vira a última parte; acima de 100% é erro.\n\n"
-            "<b>Formato das partes</b>: 'Faixas' corta em sequência na direção escolhida; "
-            "'Blocos compactos' gera partes mais próximas de quadrados.\n\n"
-            "<b>Direção</b>: orientação dos cortes. A saída opcional 'Seta de direção' mostra a direção usada.")
+            "Divide cada polígono em partes com as porcentagens da área informadas, na ordem, "
+            "separadas por ponto e vírgula (ex.: 50; 30; 20). Aceita vírgula decimal (33,5). "
+            "Se a soma for menor que 100%, a sobra vira a última parte.\n\n"
+            "<b>Avançado</b>: formato em blocos em vez de faixas; direção dos cortes; seta de direção.")
 
     def initMethodParameters(self):
-        t = self.tr
-        self.addParameter(QgsProcessingParameterString(
-            self.PERCENTAGES, t('Porcentagens separadas por ";" (ex.: 50; 30; 20)'),
-            defaultValue='50; 30; 20'))
-        self.addParameter(QgsProcessingParameterEnum(
-            self.SHAPE, t('Formato das partes'),
-            options=[t('Blocos compactos'), t('Faixas na direção escolhida')], defaultValue=1))
-        self._add_direction()
+        self._add(QgsProcessingParameterString(
+            self.PERCENTAGES, self.tr('Porcentagens (ex.: 50; 30; 20)'), defaultValue='50; 30; 20'))
+        self._add_shape(default=1)
+        self._add_azimuth()
 
     def prepareMethod(self, parameters, context, feedback, work_crs):
         text = self.parameterAsString(parameters, self.PERCENTAGES, context)
@@ -1080,44 +1115,42 @@ class PolygonDividerPercent(_PolygonDividerBase):
 
 
 # ---------------------------------------------------------------------------
-# 6. Irregular
+# Irregular
 # ---------------------------------------------------------------------------
 class PolygonDividerIrregular(_PolygonDividerBase):
     ALG_ID = 'irregular'
     METHOD_NAME = 'IRREGULAR'
 
     def displayName(self):
-        return self.tr('Dividir Polígono - Irregular')
+        return self.tr('Divisão irregular (linhas e zonas)')
 
     def methodHelp(self):
         return self.tr(
             "Cria subdivisões de formatos variados, respeitando limites, feições naturais ou critérios "
             "do projeto. Informe as linhas de corte, as zonas, ou ambas.\n\n"
-            "<b>Linhas de corte</b>: rios, estradas, cercas, limites. Só dividem onde atravessam o polígono "
-            "de um lado a outro; use 'Prolongar' para estender linhas que terminam antes do limite.\n\n"
-            "<b>Zonas</b>: polígonos de critério (ex.: APP, reserva legal, uso do solo). A feição é separada "
-            "no que está dentro de cada zona e no que sobra fora delas. O valor do 'Campo de critério' vai "
-            "para o campo ZONA da saída.\n\n"
-            "<b>Área mínima</b>: pedaços menores são unidos ao vizinho com maior fronteira comum "
-            "(0 = não unir).")
+            "<b>Linhas de corte</b>: rios, estradas, cercas. Só dividem onde atravessam o polígono de um "
+            "lado a outro.\n\n"
+            "<b>Zonas</b>: polígonos de critério (ex.: APP, reserva legal, uso do solo). O valor do "
+            "'Campo de critério' vai para o campo ZONA da saída.\n\n"
+            "<b>Avançado</b>: prolongar linhas que terminam antes do limite; unir pedaços menores que "
+            "uma área mínima ao vizinho com maior fronteira comum.")
 
     def initMethodParameters(self):
-        t = self.tr
-        self.addParameter(QgsProcessingParameterFeatureSource(
-            self.CUT_LINES, t('Linhas de corte (rios, estradas, limites)'),
+        self._add(QgsProcessingParameterFeatureSource(
+            self.CUT_LINES, self.tr('Linhas de corte (rios, estradas, limites)'),
             [SOURCE_TYPE_VECTOR_LINE], optional=True))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.LINE_EXTEND, t('Prolongar as linhas de corte em (m)'),
-            type=NUMBER_DOUBLE, defaultValue=0.0, minValue=0.0))
-        self.addParameter(QgsProcessingParameterFeatureSource(
-            self.ZONES, t('Zonas / feições de critério (polígonos)'),
+        self._add(QgsProcessingParameterFeatureSource(
+            self.ZONES, self.tr('Zonas de critério (polígonos)'),
             [SOURCE_TYPE_VECTOR_POLYGON], optional=True))
-        self.addParameter(QgsProcessingParameterField(
-            self.ZONE_FIELD, t('Campo de critério das zonas'),
+        self._add(QgsProcessingParameterField(
+            self.ZONE_FIELD, self.tr('Campo de critério das zonas'),
             parentLayerParameterName=self.ZONES, optional=True))
-        self.addParameter(QgsProcessingParameterNumber(
-            self.MIN_AREA_HA, t('Área mínima da parte (ha, 0 = não unir)'),
-            type=NUMBER_DOUBLE, defaultValue=0.0, minValue=0.0))
+        self._add(QgsProcessingParameterNumber(
+            self.LINE_EXTEND, self.tr('Prolongar as linhas de corte em (m)'),
+            type=NUMBER_DOUBLE, defaultValue=0.0, minValue=0.0), advanced=True)
+        self._add(QgsProcessingParameterNumber(
+            self.MIN_AREA_HA, self.tr('Área mínima da parte (ha, 0 = não unir)'),
+            type=NUMBER_DOUBLE, defaultValue=0.0, minValue=0.0), advanced=True)
 
     def prepareMethod(self, parameters, context, feedback, work_crs):
         cut_src = self.parameterAsSource(parameters, self.CUT_LINES, context)
@@ -1161,7 +1194,9 @@ class PolygonDividerIrregular(_PolygonDividerBase):
 
 DIVIDER_ALGORITHMS = (
     PolygonDividerGrid,
+    PolygonDividerGridCount,
     PolygonDividerEqualArea,
+    PolygonDividerEqualCount,
     PolygonDividerStrips,
     PolygonDividerVoronoi,
     PolygonDividerPercent,

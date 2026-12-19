@@ -1,7 +1,7 @@
 # 📝 Histórico de Modificações (Changelog) — AP Toos
 
 ## Versão 1.2.0 (19/12/2026) — Ferramentas Dividir Polígono
-- **Dividir Polígono** (grupo Vetores, `algorithms/polygon_divider.py`): seis ferramentas, uma por método (Quadrículas, Áreas Iguais, Faixas Paralelas, Voronoi, Porcentagem, Irregular), cada uma só com os parâmetros do seu método; classe base comum `_PolygonDividerBase`.
+- **Dividir Polígono** (`algorithms/polygon_divider.py`): novo grupo **Vetores - Dividir Polígono** com oito ferramentas, uma por método/modo (Quadrículas por tamanho, Quadrículas por quantidade, Áreas iguais por hectare, Áreas iguais por número de partes, Faixas paralelas, Diagrama de Voronoi, Divisão por porcentagem, Divisão irregular). Cada uma mostra só os parâmetros essenciais; opções secundárias em "Parâmetros avançados". A direção é um único campo de azimute (0 = Norte-Sul, 90 = Leste-Oeste). Classe base comum `_PolygonDividerBase`.
   - **Quadrículas de dimensões iguais:** tamanho definido (largura x altura, m) ou automático (grade ajustada à extensão da feição a partir do número de quadrículas); opção de descartar quadrículas parciais da borda; rotação pelo azimute personalizado.
   - **Áreas iguais:** área por parte (ha) ou número de partes, por bisseção numérica (precisão de ~1e-9 da área); sobra como parte própria ou distribuída; formato em blocos compactos (zigue-zague) ou faixas.
   - **Faixas paralelas:** horizontais, verticais ou por azimute; por largura (m) ou número de faixas.
@@ -10,9 +10,9 @@
   - **Irregular:** linhas de corte (com prolongamento opcional) e zonas com campo de critério (campo ZONA na saída); pedaços menores que a área mínima são unidos ao vizinho com maior fronteira comum.
   - **Direção (visualização):** saída opcional com uma seta por feição, estilizada automaticamente, mostrando o azimute usado.
 - Cálculos em metros: SRC da camada quando projetado em metros; senão, projeção Azimutal Equivalente de Lambert centrada na camada (áreas preservadas). Resultado no SRC original.
-- `compat.py`: novos enums SOURCE_TYPE_VECTOR_LINE, NUMBER_DOUBLE/INTEGER, WKB_LINESTRING, WKB_MULTIPOLYGON, GEOM_TYPE_POLYGON, DISTANCE_METERS.
+- `compat.py`: novos enums PARAM_FLAG_ADVANCED, SOURCE_TYPE_VECTOR_LINE, NUMBER_DOUBLE/INTEGER, WKB_LINESTRING, WKB_MULTIPOLYGON, GEOM_TYPE_POLYGON, DISTANCE_METERS.
 - `gerar_zip.py`: o ZIP passa a ser gerado como `AP_Toos_v<versão>.zip`.
-- Testes: `tests/test_polygon_divider.py` (10 casos, cobrindo as seis ferramentas, a separação dos parâmetros e camada geográfica).
+- Testes: `tests/test_polygon_divider.py` (10 casos, cobrindo as oito ferramentas, o grupo, o limite de parâmetros visíveis e camada geográfica).
 ## Versão 1.1.1 (15/12/2026) — Correções exigidas pela análise de segurança (Bandit)
 - Removidos todos os blocos `try/except/pass` (B110) e `try/except/continue` (B112) de `photo_reader.py` e `compat.py`.
 - Conversões garantidas pelo regex deixaram de ficar dentro de `try`; as demais capturam apenas exceções específicas (`ValueError`, `KeyError`, `QgsCsException`, `OSError`, `ImportError`) e retornam um resultado explícito.
